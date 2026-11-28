@@ -1066,9 +1066,9 @@ function renderMapLocList() {
 // ================= MULTI-MODEL WINDGURU METEOGRAM =================
 const ALL_MODELS = [
   { key: "italia_meteo_arpae_icon_2i", label: "ARPAE ICON-2I", desc: "Italija / Jadran", isDefault: true },
-  { key: "icon_seamless", label: "DWD ICON", desc: "Njemačka" },
-  { key: "ecmwf_ifs025", label: "ECMWF IFS", desc: "Europa" },
   { key: "meteofrance_seamless", label: "Météo-France", desc: "ARPEGE / AROME" },
+  { key: "ecmwf_ifs025", label: "ECMWF IFS", desc: "Europa" },
+  { key: "icon_seamless", label: "DWD ICON", desc: "Njemačka" },
   { key: "gfs_seamless", label: "NOAA GFS", desc: "SAD" }
 ];
 
@@ -1238,8 +1238,22 @@ function buildMultiModelTable(allData, marineData, times) {
     times.forEach(t => { const v = valByTime[t.iso]; const r = v ? v.precip : null; html += cl(r, rainCellColor(r), v => v < 0.05 ? '' : v.toFixed(1)); });
     html += '</tr>';
 
-    html += '<tr class="wg-data-row"><td class="wg-label-cell wg-rlabel"><span class="wg-row-icon" style="background:#5a48c4"></span>Tlak hPa</td>';
-    times.forEach(t => { const v = valByTime[t.iso]; const p = v ? v.pres : null; html += cl(p, { bg: '#f8f9fa', fg: '#4a5560' }, v => Math.round(v)); });
+    html += '<tr class="wg-data-row wg-dir-row"><td class="wg-label-cell wg-rlabel"><span class="wg-row-icon" style="background:#5a48c4"></span>Tlak</td>';
+    times.forEach((t, ti) => {
+      const v = valByTime[t.iso]; const p = v ? v.pres : null;
+      if (p == null) { html += '<td class="wg-cell" style="background:#f0f0f0;color:#999">—</td>'; return; }
+      const prevT = ti > 0 ? times[ti - 1] : null;
+      const prevV = prevT ? valByTime[prevT.iso] : null;
+      const prevP = prevV ? prevV.pres : null;
+      const diff = prevP != null ? p - prevP : 0;
+      let arrow, bg, fg;
+      if (diff > 0.5) { arrow = '↑'; bg = '#e3f2fd'; fg = '#1565c0'; }
+      else if (diff > 0.15) { arrow = '↗'; bg = '#e8f5e9'; fg = '#2e7d32'; }
+      else if (diff > -0.15) { arrow = '→'; bg = '#f5f5f5'; fg = '#757575'; }
+      else if (diff > -0.5) { arrow = '↘'; bg = '#fff3e0'; fg = '#e65100'; }
+      else { arrow = '↓'; bg = '#fce4ec'; fg = '#c62828'; }
+      html += `<td class="wg-cell wg-dir-cell" style="background:${bg};color:${fg}" title="${Math.round(p)} hPa"><span class="wg-arrow">${arrow}</span></td>`;
+    });
     html += '</tr>';
   });
 
