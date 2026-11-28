@@ -403,6 +403,56 @@ function dayWarnMarkup(dateStr) {
   return { block };
 }
 
+const FC_ICONS = {
+  wind: `<svg viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M1,5.5 H9.5 C11,5.5 11,3 9.5,3 H9"/><path d="M1,8.5 H11.5 C13,8.5 13,11 11.5,11 H11"/><path d="M1,11.5 H7 C8.2,11.5 8.2,13.5 7,13.5 H6.5"/></svg>`,
+  wave: `<svg viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M0.5,8 Q3,4 5.5,8 Q8,12 10.5,8 Q13,4 15.5,8"/><path d="M0.5,12 Q3,8 5.5,12 Q8,16 10.5,12"/></svg>`,
+  temp: `<svg viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8,2 V9.5"/><circle cx="8" cy="12" r="2.5"/><circle cx="8" cy="12" r="1" fill="currentColor"/></svg>`,
+  sea: `<svg viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M1,10 Q3,7 5,10 Q7,13 9,10 Q11,7 13,10"/><circle cx="7" cy="5" r="2.5"/></svg>`,
+  rain: `<svg viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M3.5,1 Q3.5,4 1.5,5.5"/><path d="M8,1 Q8,4 6,5.5"/><path d="M12.5,1 Q12.5,4 10.5,5.5"/><path d="M5.5,7 Q5.5,10 3.5,11.5"/><path d="M10,7 Q10,10 8,11.5"/></svg>`,
+  cloud: `<svg viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4,12 H12.5 A3,3 0 0 0 12.5,6 A4.5,4.5 0 0 0 4,7 A3,3 0 0 0 4,12 Z"/></svg>`,
+  pres: `<svg viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8" cy="8" r="6"/><path d="M8,4 V8 L11,10"/></svg>`
+};
+
+function fcWindTimeline(hours) {
+  const cells = hours.map(h => {
+    const c = windCellColor(Math.round(h.wind));
+    return `<div class="fc-tl-cell" style="background:${c.bg}" title="${String(h.hour).padStart(2,'0')}h: ${Math.round(h.wind)} čv"></div>`;
+  });
+  const labels = [];
+  const step = hours.length > 12 ? 6 : 3;
+  for (let i = 0; i < hours.length; i += step) {
+    const pct = (i / (hours.length - 1)) * 100;
+    labels.push(`<span class="fc-tl-lbl" style="left:${pct}%">${String(hours[i].hour).padStart(2,'0')}</span>`);
+  }
+  return `<div class="fc-timeline"><div class="fc-tl-bar">${cells.join("")}</div><div class="fc-tl-labels">${labels.join("")}</div></div>`;
+}
+
+function fcPeriodSummary(hours) {
+  const periods = [
+    { name: "jutro", range: [5, 10] },
+    { name: "podne", range: [10, 15] },
+    { name: "večer", range: [15, 21] },
+    { name: "noć", range: [21, 5] }
+  ];
+  const result = [];
+  for (const p of periods) {
+    let subset;
+    if (p.range[0] < p.range[1]) {
+      subset = hours.filter(h => h.hour >= p.range[0] && h.hour < p.range[1]);
+    } else {
+      subset = hours.filter(h => h.hour >= p.range[0] || h.hour < p.range[1]);
+    }
+    if (!subset.length) continue;
+    const maxW = Math.max(...subset.map(h => h.wind));
+    const maxG = Math.max(...subset.map(h => h.gust));
+    const avgDir = subset.reduce((s, h) => s + h.dir, 0) / subset.length;
+    const wc = windCellColor(Math.round(maxW));
+    const dirLabel = dirTo8(avgDir);
+    result.push({ name: p.name, maxW, maxG, dirLabel, wc });
+  }
+  return result;
+}
+
 function renderForecastSummary() {
   const el = document.getElementById("forecastSummary");
   if (!el) return;
@@ -424,47 +474,97 @@ function renderForecastSummary() {
     const peakHour = d.hours.reduce((a, h) => h.wind > a.wind ? h : a, d.hours[0]);
     const wDir = windName(peakHour.dir, peakHour.wind);
     const windPct = Math.min(100, Math.round((v.maxWind / 40) * 100));
-    const windColor = v.level === "r" ? "red" : v.level === "a" ? "amber" : "green";
+    const wc = windCellColor(Math.round(v.maxWind));
+
+    const pressures = d.hours.map(h => h.pres).filter(p => p != null);
+    const firstPres = pressures.length ? pressures[0] : null;
+    const lastPres = pressures.length ? pressures[pressures.length - 1] : null;
+    let presTrend = "";
+    if (firstPres != null && lastPres != null) {
+      const diff = lastPres - firstPres;
+      if (diff > 2) presTrend = ` <span style="color:#3a8fd4;font-weight:800">↑</span>`;
+      else if (diff > 0.5) presTrend = ` <span style="color:#5cb5a0;font-weight:800">↗</span>`;
+      else if (diff > -0.5) presTrend = ` <span style="color:#90a4ae;font-weight:800">→</span>`;
+      else if (diff > -2) presTrend = ` <span style="color:#e9a040;font-weight:800">↘</span>`;
+      else presTrend = ` <span style="color:#d05050;font-weight:800">↓</span>`;
+    }
+    const avgPres = pressures.length ? Math.round(pressures.reduce((a, b) => a + b, 0) / pressures.length) : null;
+
+    const clouds = d.hours.map(h => h.cloud).filter(c => c != null);
+    const avgCloud = clouds.length ? Math.round(clouds.reduce((a, b) => a + b, 0) / clouds.length) : null;
+    let cloudLabel = "";
+    if (avgCloud != null) {
+      if (avgCloud < 20) cloudLabel = "vedro";
+      else if (avgCloud < 40) cloudLabel = "pretežno vedro";
+      else if (avgCloud < 60) cloudLabel = "promjenljivo oblačno";
+      else if (avgCloud < 80) cloudLabel = "pretežno oblačno";
+      else cloudLabel = "oblačno";
+    }
+
+    const periods = fcPeriodSummary(d.hours);
+    const periodsHtml = periods.length > 1 ? `<div class="fc-periods">${periods.map(p =>
+      `<div class="fc-period"><span class="fc-period-name">${p.name}</span><span class="fc-period-wind" style="color:${p.wc.fg};background:${p.wc.bg}">${ARROWS[p.dirLabel]} ${Math.round(p.maxW)}</span></div>`
+    ).join("")}</div>` : "";
+
+    const headerBg = v.level === "r" ? "rgba(224,85,85,0.08)" : v.level === "a" ? "rgba(232,168,48,0.08)" : "rgba(52,199,112,0.06)";
+    const headerBorder = v.level === "r" ? "rgba(224,85,85,0.2)" : v.level === "a" ? "rgba(232,168,48,0.2)" : "rgba(52,199,112,0.15)";
+
     return `<div class="card fc-day-card">
-      <div class="fc-day-header">
+      <div class="fc-day-header" style="background:${headerBg};border-bottom-color:${headerBorder}">
         <span class="fc-day-name">${dayName(d.date, i)} <span class="wx-day-date">${dayLabelDate(d.date)}</span></span>
         <span class="badge ${v.level}">${v.title}</span>
       </div>
       <div class="fc-day-details">
         <div class="fc-detail">
-          <div class="fc-detail-icon wind">💨</div>
+          <div class="fc-detail-icon wind">${FC_ICONS.wind}</div>
           <div class="fc-detail-body">
             <span class="fc-detail-lbl">Vjetar</span>
-            <span class="fc-detail-val">${wDir} · do ${Math.round(v.maxWind)} čv (udari ${Math.round(v.maxGust)} čv) · Bf ${bf.n} ${bf.label}</span>
-            <div class="fc-wind-bar"><div class="fc-wind-bar-fill ${windColor}" style="width:${windPct}%"></div></div>
+            <span class="fc-detail-val">${wDir} · do ${Math.round(v.maxWind)} čv (udari ${Math.round(v.maxGust)}) · Bf ${bf.n} ${bf.label}</span>
+            <div class="fc-wind-bar"><div class="fc-wind-bar-fill" style="width:${windPct}%;background:${wc.bg === '#ffffff' ? 'var(--green)' : wc.bg}"></div></div>
+            ${periodsHtml}
           </div>
         </div>
+        ${fcWindTimeline(d.hours)}
         <div class="fc-detail">
-          <div class="fc-detail-icon wave">🌊</div>
+          <div class="fc-detail-icon wave">${FC_ICONS.wave}</div>
           <div class="fc-detail-body">
             <span class="fc-detail-lbl">Valovi</span>
             <span class="fc-detail-val">do ${v.maxWave != null ? v.maxWave.toFixed(1) : "—"} m${ss ? " · stanje mora " + ss.n + " " + ss.label : ""}</span>
           </div>
         </div>
         <div class="fc-detail">
-          <div class="fc-detail-icon temp">🌡️</div>
+          <div class="fc-detail-icon temp">${FC_ICONS.temp}</div>
           <div class="fc-detail-body">
             <span class="fc-detail-lbl">Zrak</span>
             <span class="fc-detail-val">${minT}–${maxT} °C</span>
           </div>
         </div>
         ${seaT != null ? `<div class="fc-detail">
-          <div class="fc-detail-icon sea">🌊</div>
+          <div class="fc-detail-icon sea">${FC_ICONS.sea}</div>
           <div class="fc-detail-body">
             <span class="fc-detail-lbl">More</span>
             <span class="fc-detail-val">~${seaT} °C</span>
           </div>
         </div>` : ""}
+        ${avgCloud != null ? `<div class="fc-detail">
+          <div class="fc-detail-icon cloud">${FC_ICONS.cloud}</div>
+          <div class="fc-detail-body">
+            <span class="fc-detail-lbl">Oblačnost</span>
+            <span class="fc-detail-val">${cloudLabel} · ${avgCloud}%</span>
+          </div>
+        </div>` : ""}
         ${v.totPrecip > 0.1 ? `<div class="fc-detail">
-          <div class="fc-detail-icon rain">🌧️</div>
+          <div class="fc-detail-icon rain">${FC_ICONS.rain}</div>
           <div class="fc-detail-body">
             <span class="fc-detail-lbl">Kiša</span>
             <span class="fc-detail-val">${v.totPrecip.toFixed(1)} mm</span>
+          </div>
+        </div>` : ""}
+        ${avgPres != null ? `<div class="fc-detail">
+          <div class="fc-detail-icon pres">${FC_ICONS.pres}</div>
+          <div class="fc-detail-body">
+            <span class="fc-detail-lbl">Tlak</span>
+            <span class="fc-detail-val">${avgPres} hPa${presTrend}</span>
           </div>
         </div>` : ""}
       </div>
