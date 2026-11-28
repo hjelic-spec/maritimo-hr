@@ -255,8 +255,9 @@ body {
 .info-sources li { color: var(--muted); }
 .sea-state-tbl { width: 100%; border-collapse: collapse; font-size: 13px; margin: 10px 0; }
 .sea-state-tbl th { text-align: left; font-weight: 700; color: var(--muted); border-bottom: 2px solid var(--line); padding: 6px 8px; }
-.sea-state-tbl td { padding: 5px 8px; border-bottom: 1px solid var(--line); color: var(--ink-2); }
+.sea-state-tbl td { padding: 5px 8px; border-bottom: 1px solid var(--line); color: var(--ink-2); transition: background .2s; }
 .sea-state-tbl td:first-child { font-weight: 700; text-align: center; width: 60px; }
+.sea-state-tbl tr[style] td { color: inherit; border-bottom-color: rgba(255,255,255,.3); }
 .model-select {
   width: 100%; padding: 10px 12px; border-radius: 10px;
   border: 1px solid var(--glass-border);
