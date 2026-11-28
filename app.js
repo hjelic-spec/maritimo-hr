@@ -99,23 +99,6 @@ function applyRegionFromCoords(lat, lon) {
 }
 
 // ================= WEATHER =================
-async function fetchWeather(lat, lon) {
-  const modelParam = state.model ? `&models=${state.model}` : "";
-  const fUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
-    `&current=wind_speed_10m,wind_gusts_10m,wind_direction_10m,temperature_2m,precipitation,cloud_cover` +
-    `&hourly=wind_speed_10m,wind_gusts_10m,wind_direction_10m,precipitation,cloud_cover,pressure_msl,temperature_2m` +
-    `&wind_speed_unit=kn&timezone=Europe%2FZagreb&forecast_days=3` + modelParam;
-  const mUrl = `https://marine-api.open-meteo.com/v1/marine?latitude=${lat}&longitude=${lon}` +
-    `&current=wave_height,sea_surface_temperature&hourly=wave_height,sea_surface_temperature&timezone=Europe%2FZagreb&forecast_days=3`;
-  const [f, m] = await Promise.allSettled([
-    fetch(fUrl).then(r => r.json()), fetch(mUrl).then(r => r.json())
-  ]);
-  return {
-    fc: f.status === "fulfilled" && !f.value.error ? f.value : null,
-    mar: m.status === "fulfilled" && !m.value.error ? m.value : null
-  };
-}
-
 // Grupiraj satne podatke po danu → niz od (najviše 3) dana
 function groupDays(wx) {
   if (!wx.fc || !wx.fc.hourly) return [];
@@ -164,214 +147,7 @@ function dayVerdict(hours) {
     totPrecip: hours.reduce((s, x) => s + (x.precip || 0), 0) };
 }
 
-// ---- Meteogram (SVG) ----
-// Zajednička geometrija (koristi je i crtanje i hover)
-// Redoslijed panela: vjetar → valovi → kiša → oblaci → temperatura → tlak
-// AR_Y = traka za strelice smjera (iznad panela vjetra)
-const MG = { AX_W: 44, DAY_Y: 8, HR_Y: 22, AR_Y: 40,
-  WN_Y: 54, WN_H: 76,    // vjetar — najvažniji, najviši
-  WV_Y: 156, WV_H: 50,   // valovi — drugi po važnosti
-  RN_Y: 226, RN_H: 20,
-  CL_Y: 266, CL_H: 18,
-  TP_Y: 306, TP_H: 44,
-  PR_Y: 370, PR_H: 34 };
-MG.WN_B = MG.WN_Y + MG.WN_H; MG.WV_B = MG.WV_Y + MG.WV_H; MG.RN_B = MG.RN_Y + MG.RN_H;
-MG.CL_B = MG.CL_Y + MG.CL_H; MG.TP_B = MG.TP_Y + MG.TP_H; MG.PR_B = MG.PR_Y + MG.PR_H;
-MG.H = 416;
-const fmtTick = v => `${+v.toFixed(2)}`;
-
-const MG_ICONS = [
-  { key: "vjetar", color: "#2a78d6", svg: `<path d="M1,5 H8 C10,5 10,2 8,2 H7 M1,8 H10 C12,8 12,11 10,11 H9 M1,11 H6 C7.5,11 7.5,13.5 6,13.5 H5" stroke-width="1.4" stroke="currentColor" fill="none" stroke-linecap="round"/>` },
-  { key: "valovi", color: "#1baf7a", svg: `<path d="M0,8 Q2,4 4,8 Q6,12 8,8 Q10,4 12,8 M0,12 Q2,8 4,12 Q6,16 8,12" stroke-width="1.4" stroke="currentColor" fill="none" stroke-linecap="round"/>` },
-  { key: "kisa",   color: "#5598e7", svg: `<path d="M3,0 Q3,3 1,5 M7,0 Q7,3 5,5 M11,0 Q11,3 9,5 M5,5 Q5,8 3,10 M9,5 Q9,8 7,10" stroke-width="1.3" stroke="currentColor" fill="none" stroke-linecap="round"/>` },
-  { key: "oblaci", color: "#a7b0b8", svg: `<path d="M3,10 H11 A3,3 0 0 0 11,4 A4,4 0 0 0 3.5,5 A2.5,2.5 0 0 0 3,10 Z" stroke-width="1.3" stroke="currentColor" fill="none"/>` },
-  { key: "temp",   color: "#eb6834", svg: `<path d="M6,1 V8 M4,10 A3,3 0 1 0 8,10" stroke-width="1.4" stroke="currentColor" fill="none" stroke-linecap="round"/><circle cx="6" cy="11" r="1.2" fill="currentColor"/>` },
-  { key: "tlak",   color: "#4a3aa7", svg: `<path d="M1,12 L4,4 L7,9 L10,2 L13,7" stroke-width="1.4" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round"/>` }
-];
-
-// Kontinuirani meteogram: fiksna y-os (lijevo) + skrolabilni graf (širina = plotW).
-// Jedan dan ≈ širina okvira; ostali dani se skrolaju horizontalno.
-function buildMeteogram(hours, plotW) {
-  const n = hours.length;
-  const { AX_W, DAY_Y, HR_Y, AR_Y, WN_Y, WN_H, WN_B, WV_Y, WV_H, WV_B, RN_Y, RN_H, RN_B,
-    CL_Y, CL_H, CL_B, TP_Y, TP_H, TP_B, PR_Y, PR_H, PR_B, H } = MG;
-  const W = plotW;
-  const xi = i => (i / Math.max(1, n - 1)) * W;
-
-  const gusts = hours.map(x => x.gust);
-  const winds = hours.map(x => x.wind);
-  const waves = hours.map(x => x.wave == null ? 0 : x.wave);
-  const wmax = Math.max(20, Math.ceil(Math.max(...gusts) / 5) * 5);
-  const vmax = Math.max(0.75, Math.ceil(Math.max(...waves) * 4) / 4);
-  const pmax = Math.max(2, Math.ceil(Math.max(...hours.map(x => x.precip || 0))));
-  const pv = hours.map(x => x.pres).filter(v => v != null);
-  const pMin = pv.length ? Math.min(...pv) : 1013, pMax = pv.length ? Math.max(...pv) : 1013;
-  let pLo = Math.floor(pMin - 1), pHi = Math.ceil(pMax + 1);
-  if (pHi - pLo < 4) { pLo -= 2; pHi += 2; }
-  const tv = hours.flatMap(x => [x.temp, x.sea]).filter(v => v != null);
-  const tMin = tv.length ? Math.min(...tv) : 15, tMax = tv.length ? Math.max(...tv) : 25;
-  let tLo = Math.floor(tMin - 1), tHi = Math.ceil(tMax + 1);
-  if (tHi - tLo < 4) { tLo -= 2; tHi += 2; }
-  const yWind = v => WN_B - (v / wmax) * WN_H;
-  const yWave = v => WV_B - (v / vmax) * WV_H;
-  const yPres = v => PR_B - ((v - pLo) / (pHi - pLo)) * PR_H;
-  const yTemp = v => TP_B - ((v - tLo) / (tHi - tLo)) * TP_H;
-  const bw = Math.max(1.6, (W / Math.max(1, n)) * 0.7);
-  const poly = (arr, yf) => arr.map((v, i) => `${xi(i).toFixed(1)},${yf(v).toFixed(1)}`).join(" ");
-  const polyN = (arr, yf) => arr.map((v, i) => v == null ? null : `${xi(i).toFixed(1)},${yf(v).toFixed(1)}`).filter(Boolean).join(" ");
-
-  const TOP = AR_Y - 11;      // vrh grafa (iznad trake strelica)
-  const wstep = wmax <= 20 ? 5 : 10;
-  const vstep = vmax <= 1 ? 0.25 : (vmax <= 2 ? 0.5 : 1);
-  // Pozadinske trake po uvjetu (jasno razdvajanje) — [vrh, dno]
-  const bands = [
-    [AR_Y - 11, WN_B + 3], [WV_Y - 9, WV_B + 3], [RN_Y - 9, RN_B + 3],
-    [CL_Y - 9, CL_B + 3], [TP_Y - 10, TP_B + 3], [PR_Y - 11, PR_B + 3]
-  ];
-
-  // ===== FIKSNA OS (lijevo) =====
-  const atk = (y, t) => `<text x="${AX_W - 4}" y="${y + 3}" class="mg-ax" text-anchor="end">${t}</text>`;
-  let a = `<svg class="mg-axis" width="${AX_W}" height="${H}" viewBox="0 0 ${AX_W} ${H}" xmlns="http://www.w3.org/2000/svg">`;
-  bands.forEach(([t, b], k) => {
-    a += `<rect x="1" y="${t}" width="${AX_W - 1}" height="${b - t}" rx="3" class="mg-band"/>`;
-    const ic = MG_ICONS[k];
-    a += `<g transform="translate(4,${t + 1})" color="${ic.color}">${ic.svg}</g>`;
-  });
-  for (let v = 0; v <= wmax + 1e-6; v += wstep) a += atk(yWind(v), v);
-  for (let v = 0; v <= vmax + 1e-6; v += vstep) a += atk(yWave(v), fmtTick(v));
-  a += atk(RN_Y + 4, pmax) + atk(RN_B - 1, "0");
-  a += atk(CL_Y + 4, "100") + atk(CL_B - 1, "0");
-  [tHi, Math.round((tLo + tHi) / 2), tLo].forEach(v => a += atk(yTemp(v), v));
-  [pHi, Math.round((pLo + pHi) / 2), pLo].forEach(v => a += atk(yPres(v), v));
-  a += `</svg>`;
-
-  // ===== SKROLABILNI GRAF =====
-  let s = `<svg class="mg-plot" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" data-n="${n}" data-w="${W}" data-wmax="${wmax}" data-vmax="${vmax}" data-plo="${pLo}" data-phi="${pHi}" data-tlo="${tLo}" data-thi="${tHi}" xmlns="http://www.w3.org/2000/svg">`;
-  bands.forEach(([t, b]) => s += `<rect x="0" y="${t}" width="${W}" height="${b - t}" rx="4" class="mg-band"/>`);
-
-  // fini satni raster + 6h + oznake sati
-  hours.forEach((x, i) => { s += `<line x1="${xi(i)}" y1="${TOP}" x2="${xi(i)}" y2="${PR_B}" class="mg-hline"/>`; });
-
-  // dnevni separatori + oznake dana
-  const bounds = [];
-  hours.forEach((x, i) => { if (i === 0 || x.hour === 0) bounds.push(i); });
-  bounds.push(n);
-  for (let b = 1; b < bounds.length - 1; b++)
-    s += `<line x1="${xi(bounds[b])}" y1="${TOP}" x2="${xi(bounds[b])}" y2="${PR_B}" class="mg-daysep"/>`;
-  for (let b = 0; b < bounds.length - 1; b++) {
-    const i0 = bounds[b], i1 = bounds[b + 1] - 1;
-    const name = b === 0 ? "Danas" : b === 1 ? "Sutra" : DANI[hours[i0].t.getDay()];
-    s += `<text x="${(xi(i0) + xi(i1)) / 2}" y="${DAY_Y}" class="mg-day">${name} ${hours[i0].t.getDate()}.${hours[i0].t.getMonth() + 1}.</text>`;
-  }
-
-  hours.forEach((x, i) => {
-    if (x.hour % 6 !== 0) return;
-    s += `<line x1="${xi(i)}" y1="${TOP}" x2="${xi(i)}" y2="${PR_B}" class="mg-vgrid"/>`;
-    s += `<text x="${xi(i)}" y="${HR_Y}" class="mg-ax" text-anchor="middle">${String(x.hour).padStart(2, "0")}</text>`;
-    s += `<text x="${xi(i)}" y="${H - 5}" class="mg-ax" text-anchor="middle">${String(x.hour).padStart(2, "0")}</text>`;
-  });
-
-  const grid = y => `<line x1="0" y1="${y}" x2="${W}" y2="${y}" class="mg-grid"/>`;
-
-  // 1) VJETAR — granice opasnosti
-  if (wmax > 11) s += `<line x1="0" y1="${yWind(11)}" x2="${W}" y2="${yWind(11)}" class="mg-limit-a"/>`;
-  if (wmax > 17) s += `<line x1="0" y1="${yWind(17)}" x2="${W}" y2="${yWind(17)}" class="mg-limit-r"/>`;
-  for (let v = 0; v <= wmax + 1e-6; v += wstep) s += grid(yWind(v));
-  s += `<polyline points="${poly(gusts, yWind)}" class="mg-gust"/>`;
-  s += `<polyline points="${poly(winds, yWind)}" class="mg-wind"/>`;
-  // strelice smjera vjetra (crtane) — pokazuju kamo vjetar puše
-  hours.forEach((x, i) => {
-    const ang = Math.round((x.dir + 180) % 360);
-    s += `<g class="mg-warrow" transform="translate(${xi(i).toFixed(1)},${AR_Y}) rotate(${ang})"><line x1="0" y1="6.5" x2="0" y2="-3"/><path d="M0,-7.5 L-3.2,-2 L3.2,-2 Z"/></g>`;
-  });
-  // 2) VALOVI — granice opasnosti
-  if (vmax > 0.6) s += `<line x1="0" y1="${yWave(0.6)}" x2="${W}" y2="${yWave(0.6)}" class="mg-limit-a"/>`;
-  if (vmax > 1.25) s += `<line x1="0" y1="${yWave(1.25)}" x2="${W}" y2="${yWave(1.25)}" class="mg-limit-r"/>`;
-  for (let v = 0; v <= vmax + 1e-6; v += vstep) s += grid(yWave(v));
-  const wavePts = hours.map((x, i) => `${xi(i).toFixed(1)},${yWave(waves[i]).toFixed(1)}`).join(" L ");
-  s += `<path d="M 0,${WV_B} L ${wavePts} L ${W},${WV_B} Z" class="mg-wave-fill"/>`;
-  s += `<polyline points="${poly(waves, yWave)}" class="mg-wave"/>`;
-  // 3) KIŠA
-  s += grid(RN_B);
-  hours.forEach((x, i) => { if (!x.precip) return; const hh = Math.min(1, x.precip / pmax) * RN_H; s += `<rect x="${xi(i) - bw / 2}" y="${RN_B - hh}" width="${bw}" height="${hh}" rx="1" class="mg-rain"/>`; });
-  // 4) OBLACI
-  hours.forEach((x, i) => { const hh = (x.cloud / 100) * CL_H; s += `<rect x="${xi(i) - bw / 2}" y="${CL_Y + (CL_H - hh)}" width="${bw}" height="${hh}" rx="1" class="mg-cloud"/>`; });
-  // 5) TEMPERATURA
-  [tHi, Math.round((tLo + tHi) / 2), tLo].forEach(v => s += grid(yTemp(v)));
-  s += `<polyline points="${polyN(hours.map(x => x.sea), yTemp)}" class="mg-sea"/>`;
-  s += `<polyline points="${polyN(hours.map(x => x.temp), yTemp)}" class="mg-air"/>`;
-  // 6) TLAK
-  [pHi, Math.round((pLo + pHi) / 2), pLo].forEach(v => s += grid(yPres(v)));
-  s += `<polyline points="${polyN(hours.map(x => x.pres), yPres)}" class="mg-pres"/>`;
-
-  // hover markeri
-  s += `<line class="mg-cross" x1="0" x2="0" y1="${TOP}" y2="${PR_B}" style="visibility:hidden"/>`;
-  ["dgust", "dwind", "dwave", "dpres", "dair", "dsea"].forEach(c => s += `<circle class="mg-dot ${c}" r="4" style="visibility:hidden"/>`);
-  s += `</svg>`;
-
-  return { axis: a, plot: s };
-}
-
-// Fiksni okvir s detaljima iznad meteograma — svaki uvjet u svom retku
 const KRAT_DAN = ["ned", "pon", "uto", "sri", "čet", "pet", "sub"];
-function renderReadout(h) {
-  const el = document.getElementById("mgReadout");
-  if (!el || !h) return;
-  const row = (sw, k, v) => `<div class="ro-row"><i class="ro-sw" style="${sw}"></i><span class="ro-k">${k}</span><span class="ro-v">${v}</span></div>`;
-  el.innerHTML =
-    `<div class="ro-head">${KRAT_DAN[h.t.getDay()]} ${String(h.hour).padStart(2, "0")}:00 · ${ARROWS[dirTo8(h.dir)]} ${windName(h.dir, h.wind)}</div>` +
-    `<div class="ro-rows">` +
-    row("background:#2a78d6", "Vjetar", (() => { const bf = beaufort(h.wind); return `${Math.round(h.wind)} / udari ${Math.round(h.gust)} čv · Bf ${bf.n} (${bf.label})`; })()) +
-    row("background:#1baf7a", "Valovi", h.wave == null ? "—" : (() => { const ss = seaState(h.wave); return `${h.wave.toFixed(2)} m · stanje mora ${ss.n} (${ss.label})`; })()) +
-    `</div>`;
-}
-
-function wireMeteogramHover() {
-  const scroll = document.querySelector(".mg-scroll");
-  if (!scroll) return;
-  const svg = scroll.querySelector("svg.mg-plot");
-  if (!svg) return;
-  const cross = svg.querySelector(".mg-cross");
-  const dW = svg.querySelector(".dwind"), dG = svg.querySelector(".dgust"), dV = svg.querySelector(".dwave"),
-    dP = svg.querySelector(".dpres"), dA = svg.querySelector(".dair"), dS = svg.querySelector(".dsea");
-  const W = +svg.dataset.w, n = +svg.dataset.n,
-    wmax = +svg.dataset.wmax, vmax = +svg.dataset.vmax,
-    pLo = +svg.dataset.plo, pHi = +svg.dataset.phi, tLo = +svg.dataset.tlo, tHi = +svg.dataset.thi;
-  const hours = state.mgHours || [];
-  const xi = i => (i / Math.max(1, n - 1)) * W;
-  const yWind = v => MG.WN_B - (v / wmax) * MG.WN_H;
-  const yWave = v => MG.WV_B - (v / vmax) * MG.WV_H;
-  const yPres = v => MG.PR_B - ((v - pLo) / (pHi - pLo)) * MG.PR_H;
-  const yTemp = v => MG.TP_B - ((v - tLo) / (tHi - tLo)) * MG.TP_H;
-  const setDot = (d, cond, x, y) => {
-    if (cond) { d.setAttribute("cx", x); d.setAttribute("cy", y); d.style.visibility = "visible"; }
-    else d.style.visibility = "hidden";
-  };
-
-  const move = clientX => {
-    const rect = svg.getBoundingClientRect();
-    let f = (clientX - rect.left) / rect.width; f = Math.max(0, Math.min(1, f));
-    const i = Math.round(f * (n - 1));
-    const h = hours[i]; if (!h) return;
-    const x = xi(i);
-    cross.setAttribute("x1", x); cross.setAttribute("x2", x); cross.style.visibility = "visible";
-    setDot(dW, true, x, yWind(h.wind));
-    setDot(dG, true, x, yWind(h.gust));
-    setDot(dV, h.wave != null, x, h.wave != null ? yWave(h.wave) : 0);
-    setDot(dP, h.pres != null, x, h.pres != null ? yPres(h.pres) : 0);
-    setDot(dA, h.temp != null, x, h.temp != null ? yTemp(h.temp) : 0);
-    setDot(dS, h.sea != null, x, h.sea != null ? yTemp(h.sea) : 0);
-    renderReadout(h);
-  };
-  const rest = () => {
-    cross.style.visibility = "hidden";
-    [dW, dG, dV, dP, dA, dS].forEach(d => d.style.visibility = "hidden");
-    renderReadout(hours[state.mgDefaultIdx] || hours[0]);   // vrati na zadani sat
-  };
-  svg.addEventListener("mousemove", e => move(e.clientX));
-  svg.addEventListener("mouseleave", rest);
-  svg.addEventListener("touchmove", e => { if (e.touches[0]) move(e.touches[0].clientX); }, { passive: true });
-}
 
 // DHMZ upozorenja za vjetar koja se preklapaju s danim danom i odabranim područjem
 function severityRank(color) { return color === "red" ? 3 : color === "orange" ? 2 : color === "yellow" ? 1 : 0; }
@@ -584,33 +360,6 @@ function processWeatherData(wx) {
   state.mgDefaultIdx = di < 0 ? 0 : di;
 }
 
-function renderMeteogramSvg() {
-  const el = document.getElementById("meteograms");
-  if (!el) return;
-  const all = state.mgHours;
-  if (!all || !all.length) {
-    el.innerHTML = `<div class="card"><div class="detail-empty">Prognoza nedostupna.</div></div>`;
-    return;
-  }
-  const frameW = el.clientWidth || 360;
-  const dayW = Math.max(260, frameW - MG.AX_W - 26);
-  const plotW = Math.round(state.mgDays.length * dayW);
-  const { axis, plot } = buildMeteogram(all, plotW);
-
-  el.innerHTML = `
-  <div class="mg-readout" id="mgReadout"></div>
-  <div class="card wx-cont">
-    <div class="mg-frame">
-      ${axis}
-      <div class="mg-scroll">${plot}</div>
-    </div>
-    <div class="mg-hint">← povuci za sutra i prekosutra · prijeđi mišem za detalje →</div>
-    <div class="mg-model">📡 Model: <b>${modelLabel()}</b> · valovi: pomorski model · izvor: Open-Meteo</div>
-  </div>`;
-  renderReadout(all[state.mgDefaultIdx]);
-  wireMeteogramHover();
-}
-
 // ---- Izvedena upozorenja (iz prognoze) ----
 function deriveWarnings() {
   const all = state.mgHours;
@@ -653,15 +402,6 @@ function whenLabel(d) {
 // DHMZ regex se postavlja po odabranom području (state.regionRe)
 const COLOR_TO_LEVEL = { yellow: "a", orange: "a", red: "r" };
 function regionName() { return (state.regions.find(r => r.id === state.regionId) || {}).name || "područje"; }
-
-const MODEL_LABELS = {
-  italia_meteo_arpae_icon_2i: "ARPAE ICON-2I",
-  icon_seamless: "DWD ICON",
-  ecmwf_ifs025: "ECMWF IFS",
-  meteofrance_seamless: "Météo-France",
-  gfs_seamless: "NOAA GFS"
-};
-function modelLabel() { return MODEL_LABELS[state.model] || state.model || "ARPAE ICON-2I"; }
 
 function fmtRange(onset, expires) {
   try {
