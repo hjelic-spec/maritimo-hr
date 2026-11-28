@@ -1120,8 +1120,7 @@ function renderMultiModelMeteogram() {
   });
   const tableHtml = buildMultiModelTable(data.models, data.marine, times);
   el.innerHTML = `
-    ${tableHtml}
-    <div class="wg-footer">
+    <div class="wg-header-legends">
       <div class="wg-color-legend">
         <span class="wg-legend-title">Vjetar (čv):</span>
         <span class="wg-legend-swatch" style="background:#e1f5fe">2</span>
@@ -1134,6 +1133,18 @@ function renderMultiModelMeteogram() {
         <span class="wg-legend-swatch" style="background:#ef5350;color:#fff">30</span>
         <span class="wg-legend-swatch" style="background:#ab47bc;color:#fff">40+</span>
       </div>
+      <div class="wg-color-legend">
+        <span class="wg-legend-title">Valovi (m):</span>
+        <span class="wg-legend-swatch" style="background:#e0f7fa">0.2</span>
+        <span class="wg-legend-swatch" style="background:#80deea">0.5</span>
+        <span class="wg-legend-swatch" style="background:#4dd0e1">1.0</span>
+        <span class="wg-legend-swatch" style="background:#ffb74d;color:#3a2000">1.5</span>
+        <span class="wg-legend-swatch" style="background:#ff8a65;color:#fff">2.0</span>
+        <span class="wg-legend-swatch" style="background:#ef5350;color:#fff">3.0+</span>
+      </div>
+    </div>
+    ${tableHtml}
+    <div class="wg-footer">
       <div class="wg-source">Izvor: Open-Meteo · valovi: pomorski model · svi modeli prikazani za usporedbu</div>
     </div>`;
 }
