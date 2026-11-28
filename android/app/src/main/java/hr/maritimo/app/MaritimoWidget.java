@@ -3,12 +3,11 @@ package hr.maritimo.app;
 import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
-import android.os.Handler;
-import android.os.Looper;
 import android.widget.RemoteViews;
 
 import org.json.JSONArray;
@@ -18,18 +17,11 @@ import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
-import java.text.SimpleDateFormat;
 import java.util.Calendar;
-import java.util.Date;
 import java.util.Locale;
 import java.util.TimeZone;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 public class MaritimoWidget extends AppWidgetProvider {
-
-    private static final ExecutorService executor = Executors.newSingleThreadExecutor();
-    private static final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     private static final double DEFAULT_LAT = 43.51;
     private static final double DEFAULT_LON = 16.44;
@@ -43,18 +35,20 @@ public class MaritimoWidget extends AppWidgetProvider {
     }
 
     private void updateWidget(Context context, AppWidgetManager appWidgetManager, int appWidgetId) {
-        RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_maritimo);
-        views.setTextViewText(R.id.widget_status, "...");
-        views.setTextViewText(R.id.widget_location, DEFAULT_NAME);
-        appWidgetManager.updateAppWidget(appWidgetId, views);
-
-        // Tap opens app
-        Intent intent = new Intent(context, MainActivity.class);
-        PendingIntent pendingIntent = PendingIntent.getActivity(context, 0, intent,
+        // Show loading state immediately
+        RemoteViews loading = new RemoteViews(context.getPackageName(), R.layout.widget_maritimo);
+        loading.setTextViewText(R.id.widget_status, "...");
+        loading.setTextViewText(R.id.widget_location, DEFAULT_NAME);
+        PendingIntent pendingIntent = PendingIntent.getActivity(context, 0,
+                new Intent(context, MainActivity.class),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        views.setOnClickPendingIntent(R.id.widget_root, pendingIntent);
+        loading.setOnClickPendingIntent(R.id.widget_root, pendingIntent);
+        appWidgetManager.updateAppWidget(appWidgetId, loading);
 
-        executor.execute(() -> {
+        // Use goAsync so Android keeps the process alive during the network call
+        final BroadcastReceiver.PendingResult pendingResult = goAsync();
+
+        new Thread(() -> {
             try {
                 SharedPreferences prefs = context.getSharedPreferences("maritimo_widget", Context.MODE_PRIVATE);
                 double lat = Double.longBitsToDouble(prefs.getLong("lat", Double.doubleToLongBits(DEFAULT_LAT)));
@@ -75,18 +69,26 @@ public class MaritimoWidget extends AppWidgetProvider {
                 JSONObject weather = fetchJson(weatherUrl);
                 JSONObject marine = fetchJson(marineUrl);
 
-                if (weather == null) return;
+                RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_maritimo);
+                views.setOnClickPendingIntent(R.id.widget_root, pendingIntent);
+
+                if (weather == null || !weather.has("current")) {
+                    views.setTextViewText(R.id.widget_status, "Offline");
+                    views.setInt(R.id.widget_status, "setBackgroundResource", R.drawable.status_bg_amber);
+                    views.setTextViewText(R.id.widget_location, locName);
+                    appWidgetManager.updateAppWidget(appWidgetId, views);
+                    return;
+                }
 
                 JSONObject current = weather.getJSONObject("current");
-                double windKn = current.getDouble("wind_speed_10m");
-                double gustKn = current.getDouble("wind_gusts_10m");
+                double windKn = current.optDouble("wind_speed_10m", 0);
+                double gustKn = current.optDouble("wind_gusts_10m", 0);
                 double rain = current.optDouble("precipitation", 0);
                 double waveM = 0;
                 if (marine != null && marine.has("current")) {
                     waveM = marine.getJSONObject("current").optDouble("wave_height", 0);
                 }
 
-                // Assess conditions (same logic as app.js)
                 String statusText;
                 int statusBg;
                 if (windKn >= 17 || gustKn >= 25 || waveM >= 1.25) {
@@ -100,19 +102,14 @@ public class MaritimoWidget extends AppWidgetProvider {
                     statusBg = R.drawable.status_bg_green;
                 }
 
-                // Hourly wind data
-                JSONArray hourlyTimes = weather.getJSONObject("hourly").getJSONArray("time");
+                views.setTextViewText(R.id.widget_status, statusText);
+                views.setInt(R.id.widget_status, "setBackgroundResource", statusBg);
+                views.setTextViewText(R.id.widget_location, locName);
+                views.setTextViewText(R.id.widget_waves, String.format(Locale.US, "%.1f m", waveM));
+                views.setTextViewText(R.id.widget_rain, String.format(Locale.US, "%.0f mm", rain));
+
                 JSONArray hourlyWind = weather.getJSONObject("hourly").getJSONArray("wind_speed_10m");
-                JSONArray hourlyGusts = weather.getJSONObject("hourly").getJSONArray("wind_gusts_10m");
-                JSONArray hourlyRain = weather.getJSONObject("hourly").getJSONArray("precipitation");
 
-                // Hourly waves
-                JSONArray hourlyWaves = null;
-                if (marine != null && marine.has("hourly")) {
-                    hourlyWaves = marine.getJSONObject("hourly").optJSONArray("wave_height");
-                }
-
-                // Find current hour index
                 Calendar cal = Calendar.getInstance(TimeZone.getTimeZone("Europe/Zagreb"));
                 int currentHour = cal.get(Calendar.HOUR_OF_DAY);
 
@@ -121,35 +118,36 @@ public class MaritimoWidget extends AppWidgetProvider {
                 int[] tIds = {R.id.widget_t0, R.id.widget_t1, R.id.widget_t2, R.id.widget_t3,
                         R.id.widget_t4, R.id.widget_t5, R.id.widget_t6, R.id.widget_t7};
 
-                RemoteViews finalViews = new RemoteViews(context.getPackageName(), R.layout.widget_maritimo);
-                finalViews.setOnClickPendingIntent(R.id.widget_root, pendingIntent);
-                finalViews.setTextViewText(R.id.widget_status, statusText);
-                finalViews.setInt(R.id.widget_status, "setBackgroundResource", statusBg);
-                finalViews.setTextViewText(R.id.widget_location, locName);
-                finalViews.setTextViewText(R.id.widget_waves, String.format(Locale.US, "%.1f m", waveM));
-                finalViews.setTextViewText(R.id.widget_rain, String.format(Locale.US, "%.0f mm", rain));
-
                 for (int i = 0; i < 8; i++) {
                     int hourIdx = currentHour + i;
                     if (hourIdx < hourlyWind.length()) {
                         int w = (int) Math.round(hourlyWind.getDouble(hourIdx));
-                        int g = (int) Math.round(hourlyGusts.getDouble(hourIdx));
-                        finalViews.setTextViewText(hIds[i], w + "");
-                        finalViews.setTextViewText(tIds[i], String.format(Locale.US, "%02dh", hourIdx % 24));
-                        finalViews.setInt(hIds[i], "setBackgroundColor", windColor(w));
-                        finalViews.setTextColor(hIds[i], windTextColor(w));
+                        views.setTextViewText(hIds[i], w + "");
+                        views.setTextViewText(tIds[i], String.format(Locale.US, "%02dh", hourIdx % 24));
+                        views.setInt(hIds[i], "setBackgroundColor", windColor(w));
+                        views.setTextColor(hIds[i], windTextColor(w));
                     } else {
-                        finalViews.setTextViewText(hIds[i], "-");
-                        finalViews.setTextViewText(tIds[i], "");
+                        views.setTextViewText(hIds[i], "-");
+                        views.setTextViewText(tIds[i], "");
                     }
                 }
 
-                mainHandler.post(() -> appWidgetManager.updateAppWidget(appWidgetId, finalViews));
+                appWidgetManager.updateAppWidget(appWidgetId, views);
 
             } catch (Exception e) {
                 e.printStackTrace();
+                RemoteViews err = new RemoteViews(context.getPackageName(), R.layout.widget_maritimo);
+                err.setOnClickPendingIntent(R.id.widget_root, pendingIntent);
+                err.setTextViewText(R.id.widget_status, "Offline");
+                err.setInt(R.id.widget_status, "setBackgroundResource", R.drawable.status_bg_amber);
+                err.setTextViewText(R.id.widget_location, DEFAULT_NAME);
+                appWidgetManager.updateAppWidget(appWidgetId, err);
+            } finally {
+                if (pendingResult != null) {
+                    pendingResult.finish();
+                }
             }
-        });
+        }).start();
     }
 
     private static int windColor(int kn) {
@@ -171,12 +169,15 @@ public class MaritimoWidget extends AppWidgetProvider {
     }
 
     private JSONObject fetchJson(String urlStr) {
+        HttpURLConnection conn = null;
         try {
             URL url = new URL(urlStr);
-            HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+            conn = (HttpURLConnection) url.openConnection();
             conn.setConnectTimeout(10000);
             conn.setReadTimeout(10000);
-            conn.setRequestProperty("User-Agent", "MaritimoWidget/2.0");
+            conn.setRequestProperty("User-Agent", "MaritimoWidget/2.1");
+            int code = conn.getResponseCode();
+            if (code != 200) return null;
             BufferedReader reader = new BufferedReader(new InputStreamReader(conn.getInputStream()));
             StringBuilder sb = new StringBuilder();
             String line;
@@ -186,6 +187,8 @@ public class MaritimoWidget extends AppWidgetProvider {
         } catch (Exception e) {
             e.printStackTrace();
             return null;
+        } finally {
+            if (conn != null) conn.disconnect();
         }
     }
 }
