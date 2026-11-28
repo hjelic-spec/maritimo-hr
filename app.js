@@ -1364,23 +1364,23 @@ function buildCurrentHour(wx) {
   };
 }
 
-function wrColor(windKn, gustKn) {
-  if (windKn >= 17 || gustKn >= 25) {
-    const t = Math.min(1, Math.max(0, (windKn - 19) / 16));
-    const r = Math.round(212 - t * 80);
-    const g = Math.round(122 - t * 72);
-    const b = Math.round(111 + t * 89);
-    const sr = Math.round(181 - t * 60);
-    const sg = Math.round(64 - t * 24);
-    const sb = Math.round(64 + t * 136);
-    return { fill: `rgba(${r},${g},${b},0.85)`, stroke: `rgb(${sr},${sg},${sb})`, level: "r" };
-  }
-  if (windKn >= 11 || gustKn >= 18) return { fill: "rgba(212,160,58,0.85)", stroke: "#96721a", level: "a" };
-  return { fill: "rgba(74,171,130,0.85)", stroke: "#1d8a4e", level: "g" };
+function wrColor(windKn) {
+  const c = windCellColor(Math.round(windKn));
+  return { fill: c.bg + "dd", stroke: c.bg === '#ffffff' ? '#90b0c8' : c.bg, text: c.fg };
 }
 
-function wrIntensity(windKn) {
-  return Math.min(1, windKn / 20);
+function wrMaxScale(windKn, gustKn) {
+  const peak = Math.max(windKn, gustKn, 10);
+  if (peak <= 15) return 15;
+  if (peak <= 20) return 20;
+  if (peak <= 30) return 30;
+  if (peak <= 40) return 40;
+  if (peak <= 50) return 50;
+  return Math.ceil(peak / 10) * 10;
+}
+
+function wrIntensity(windKn, maxKn) {
+  return Math.min(1, windKn / maxKn);
 }
 
 function drawWindRose(hour) {
@@ -1398,7 +1398,10 @@ function drawWindRose(hour) {
   const cx = size / 2, cy = size / 2;
   const outerPad = size * 0.09;
   const R = size * 0.5 - outerPad;
-  const innerR = size * 0.18;
+  const innerR = size * 0.19;
+
+  const maxKn = hour ? wrMaxScale(hour.wind, hour.gust) : 20;
+  const ringStep = maxKn <= 15 ? 5 : maxKn <= 30 ? 10 : 20;
 
   ctx.clearRect(0, 0, size, size);
 
@@ -1406,17 +1409,18 @@ function drawWindRose(hour) {
   ctx.beginPath();
   ctx.arc(cx, cy, R, 0, Math.PI * 2);
   ctx.strokeStyle = "#c0ced8";
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 1.5;
   ctx.stroke();
 
   // ring guides
-  [5, 10, 15, 20].forEach(kn => {
+  for (let kn = ringStep; kn <= maxKn; kn += ringStep) {
+    const rr = innerR + (R - innerR) * (kn / maxKn);
     ctx.beginPath();
-    ctx.arc(cx, cy, innerR + (R - innerR) * (kn / 20), 0, Math.PI * 2);
+    ctx.arc(cx, cy, rr, 0, Math.PI * 2);
     ctx.strokeStyle = "#e0e8f0";
     ctx.lineWidth = 0.6;
     ctx.stroke();
-  });
+  }
 
   // direction lines
   for (let i = 0; i < 8; i++) {
@@ -1424,38 +1428,33 @@ function drawWindRose(hour) {
     ctx.beginPath();
     ctx.moveTo(cx + innerR * 0.6 * Math.cos(ang), cy + innerR * 0.6 * Math.sin(ang));
     ctx.lineTo(cx + R * Math.cos(ang), cy + R * Math.sin(ang));
-    ctx.strokeStyle = "#e2e8ee";
-    ctx.lineWidth = 0.8;
+    ctx.strokeStyle = i % 2 === 0 ? "#d8e2ec" : "#e8eff5";
+    ctx.lineWidth = i % 2 === 0 ? 1 : 0.6;
     ctx.stroke();
   }
 
-  // scale labels (5kt intervals) centered on guide rings, N axis only
+  // scale labels along NW axis to avoid overlap with wedge
   ctx.font = "600 8px Inter, system-ui, sans-serif";
   ctx.fillStyle = "#a0b0c0";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  [5, 10, 15, 20].forEach(kn => {
-    const frac = kn / 20;
-    const prevFrac = (kn - 5) / 20;
-    const midR = innerR + (R - innerR) * (frac + prevFrac) / 2;
-    // N axis (up) — centered between rings
-    ctx.fillText(kn, cx, cy - midR);
-  });
+  const labelAng = (-90) * Math.PI / 180;
+  for (let kn = ringStep; kn <= maxKn; kn += ringStep) {
+    const rr = innerR + (R - innerR) * (kn / maxKn);
+    ctx.fillText(kn, cx + 1, cy - rr + 1);
+  }
 
   // compass rose star background
   const starOuter = R * 0.97;
   const starInner = R * 0.38;
   const starMid = innerR + (R - innerR) * 0.5;
-  // 8-point star: main 4 points (N,E,S,W) longer, intercardinal shorter
   ctx.beginPath();
   for (let i = 0; i < 8; i++) {
     const ang = (i * 45 - 90) * Math.PI / 180;
     const tipR = (i % 2 === 0) ? starOuter : starMid;
     const notchR = starInner;
     const notchAng = ((i * 45 - 90) - 22.5) * Math.PI / 180;
-    if (i === 0) {
-      ctx.moveTo(cx + notchR * Math.cos(notchAng), cy + notchR * Math.sin(notchAng));
-    }
+    if (i === 0) ctx.moveTo(cx + notchR * Math.cos(notchAng), cy + notchR * Math.sin(notchAng));
     ctx.lineTo(cx + tipR * Math.cos(ang), cy + tipR * Math.sin(ang));
     const nextNotchAng = ((i * 45 - 90) + 22.5) * Math.PI / 180;
     ctx.lineTo(cx + notchR * Math.cos(nextNotchAng), cy + notchR * Math.sin(nextNotchAng));
@@ -1463,24 +1462,42 @@ function drawWindRose(hour) {
   ctx.closePath();
   ctx.fillStyle = "rgba(44,79,110,0.04)";
   ctx.fill();
-  ctx.strokeStyle = "rgba(44,79,110,0.12)";
-  ctx.lineWidth = 1;
+  ctx.strokeStyle = "rgba(44,79,110,0.1)";
+  ctx.lineWidth = 0.8;
   ctx.stroke();
 
   const dirIdx = hour ? COMPASS.indexOf(dirTo8(hour.dir)) : -1;
-  const col = hour ? wrColor(hour.wind, hour.gust) : null;
+  const col = hour ? wrColor(hour.wind) : null;
   const bf = hour ? beaufort(hour.wind) : null;
 
   if (hour) {
-    // wind direction wedge
-    const centerAng = (dirIdx * 45 - 90) * Math.PI / 180;
+    const dirDeg = hour.dir;
+    const centerAng = (dirDeg - 90) * Math.PI / 180;
     const halfWedge = 22.5 * Math.PI / 180;
-    const intensity = wrIntensity(hour.wind);
-    const wedgeR = innerR + (R - innerR) * Math.max(0.08, intensity);
+    const intensity = wrIntensity(hour.wind, maxKn);
+    const wedgeR = innerR + (R - innerR) * Math.max(0.1, intensity);
 
+    // gust fill (lighter, behind wind wedge)
+    if (hour.gust > hour.wind) {
+      const gustR = innerR + (R - innerR) * Math.max(0.1, wrIntensity(hour.gust, maxKn));
+      const gustCol = wrColor(hour.gust);
+      ctx.beginPath();
+      ctx.arc(cx, cy, gustR, centerAng - halfWedge, centerAng + halfWedge);
+      ctx.arc(cx, cy, innerR, centerAng + halfWedge, centerAng - halfWedge, true);
+      ctx.closePath();
+      ctx.fillStyle = gustCol.fill.replace(/dd$/, "55");
+      ctx.fill();
+      ctx.strokeStyle = gustCol.stroke;
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([4, 3]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // wind wedge (from inner ring, not center)
     ctx.beginPath();
-    ctx.moveTo(cx, cy);
     ctx.arc(cx, cy, wedgeR, centerAng - halfWedge, centerAng + halfWedge);
+    ctx.arc(cx, cy, innerR, centerAng + halfWedge, centerAng - halfWedge, true);
     ctx.closePath();
     ctx.fillStyle = col.fill;
     ctx.fill();
@@ -1488,46 +1505,38 @@ function drawWindRose(hour) {
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    // gust ring
-    if (hour.gust > hour.wind) {
-      const gustR = innerR + (R - innerR) * Math.max(0.08, wrIntensity(hour.gust));
-      ctx.beginPath();
-      ctx.arc(cx, cy, gustR, centerAng - halfWedge, centerAng + halfWedge);
-      ctx.strokeStyle = col.stroke;
-      ctx.lineWidth = 2;
-      ctx.setLineDash([4, 3]);
-      ctx.stroke();
-      ctx.setLineDash([]);
-    }
-
     // arrow in wedge
-    const arrowR = wedgeR * 0.7;
-    const tipR = wedgeR - 6;
+    const midWedgeR = (innerR + wedgeR) / 2;
+    const arrowTipR = wedgeR - 6;
+    const arrowBaseR = midWedgeR;
     const perpAng = centerAng + Math.PI / 2;
+    const aw = Math.min(6, (wedgeR - innerR) * 0.15);
     ctx.beginPath();
-    ctx.moveTo(cx + tipR * Math.cos(centerAng), cy + tipR * Math.sin(centerAng));
-    ctx.lineTo(cx + arrowR * Math.cos(centerAng) + 5 * Math.cos(perpAng),
-               cy + arrowR * Math.sin(centerAng) + 5 * Math.sin(perpAng));
-    ctx.lineTo(cx + arrowR * Math.cos(centerAng) - 5 * Math.cos(perpAng),
-               cy + arrowR * Math.sin(centerAng) - 5 * Math.sin(perpAng));
+    ctx.moveTo(cx + arrowTipR * Math.cos(centerAng), cy + arrowTipR * Math.sin(centerAng));
+    ctx.lineTo(cx + arrowBaseR * Math.cos(centerAng) + aw * Math.cos(perpAng),
+               cy + arrowBaseR * Math.sin(centerAng) + aw * Math.sin(perpAng));
+    ctx.lineTo(cx + arrowBaseR * Math.cos(centerAng) - aw * Math.cos(perpAng),
+               cy + arrowBaseR * Math.sin(centerAng) - aw * Math.sin(perpAng));
     ctx.closePath();
     ctx.fillStyle = "#fff";
+    ctx.globalAlpha = 0.9;
     ctx.fill();
+    ctx.globalAlpha = 1;
 
-    // Beaufort label inside wedge (on top of arrow)
-    const bfR = innerR + 18;
+    // Beaufort label
+    const bfLabelR = innerR + (wedgeR - innerR) * 0.35;
     ctx.save();
-    ctx.translate(cx + bfR * Math.cos(centerAng), cy + bfR * Math.sin(centerAng));
+    ctx.translate(cx + bfLabelR * Math.cos(centerAng), cy + bfLabelR * Math.sin(centerAng));
     ctx.rotate(centerAng + Math.PI / 2);
     ctx.font = "800 11px Inter, system-ui, sans-serif";
-    ctx.fillStyle = "#000";
+    ctx.fillStyle = col.text;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText("Bf " + bf.n, 0, 0);
     ctx.restore();
   }
 
-  // direction labels (N, NE...) and wind names (Bura, Jugo...) outside circle
+  // direction labels and wind names outside circle
   const dirR = R + outerPad * 0.25;
   const labelR = R + outerPad * 0.5 + 6;
   WR_WINDS.forEach((w, i) => {
@@ -1558,13 +1567,13 @@ function drawWindRose(hour) {
     ctx.restore();
   });
 
-  // center info circle
+  // center circle with glass effect
   ctx.beginPath();
-  ctx.arc(cx, cy, innerR - 2, 0, Math.PI * 2);
-  ctx.fillStyle = "#fff";
+  ctx.arc(cx, cy, innerR - 1, 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(255,255,255,0.92)";
   ctx.fill();
-  ctx.strokeStyle = "#d0dde8";
-  ctx.lineWidth = 1;
+  ctx.strokeStyle = "#c8d8e8";
+  ctx.lineWidth = 1.5;
   ctx.stroke();
 
   ctx.textAlign = "center";
@@ -1573,43 +1582,47 @@ function drawWindRose(hour) {
   if (!hour) {
     ctx.fillStyle = "#8a9fb5";
     ctx.font = "500 13px Inter, system-ui, sans-serif";
-    ctx.fillText("Učitaj prognozu", cx, cy);
+    ctx.fillText("Ucitaj prognozu", cx, cy);
     return;
   }
 
-  // wind name
+  // center: wind name + direction degrees
   ctx.fillStyle = "#2c4f6e";
-  ctx.font = "800 14px Inter, system-ui, sans-serif";
-  ctx.fillText(ARROWS[dirTo8(hour.dir)] + " " + windName(hour.dir, hour.wind), cx, cy - 36);
+  ctx.font = "800 13px Inter, system-ui, sans-serif";
+  ctx.fillText(ARROWS[dirTo8(hour.dir)] + " " + windName(hour.dir, hour.wind), cx, cy - 32);
+
+  ctx.fillStyle = "#8a9fb5";
+  ctx.font = "600 9px Inter, system-ui, sans-serif";
+  ctx.fillText(Math.round(hour.dir) + "°", cx, cy - 20);
 
   // wind speed
   ctx.fillStyle = col.stroke;
   ctx.font = "700 13px Inter, system-ui, sans-serif";
-  ctx.fillText(Math.round(hour.wind) + " (udari " + Math.round(hour.gust) + ") čv", cx, cy - 20);
+  ctx.fillText(Math.round(hour.wind) + " (udari " + Math.round(hour.gust) + ") cv", cx, cy - 7);
 
-  // wind state (Beaufort description)
-  ctx.fillStyle = col.stroke;
-  ctx.font = "600 11px Inter, system-ui, sans-serif";
-  ctx.fillText(bf.label + " (" + bf.n + ")", cx, cy - 6);
+  // Beaufort description
+  ctx.fillStyle = "#6b8da8";
+  ctx.font = "600 10px Inter, system-ui, sans-serif";
+  ctx.fillText(bf.label + " (Bf " + bf.n + ")", cx, cy + 6);
 
-  // wave
+  // wave height
   ctx.fillStyle = "#1baf7a";
-  ctx.font = "800 14px Inter, system-ui, sans-serif";
-  ctx.fillText("🌊 " + (hour.wave != null ? hour.wave.toFixed(1) + " m" : "—"), cx, cy + 12);
+  ctx.font = "800 13px Inter, system-ui, sans-serif";
+  ctx.fillText((hour.wave != null ? hour.wave.toFixed(1) + " m" : "—"), cx, cy + 22);
 
   // sea state
   const ss = hour.wave != null ? seaState(hour.wave) : null;
   if (ss) {
-    ctx.fillStyle = "#1baf7a";
-    ctx.font = "600 11px Inter, system-ui, sans-serif";
-    ctx.fillText(ss.label + " (" + ss.n + ")", cx, cy + 27);
+    ctx.fillStyle = "#15966a";
+    ctx.font = "600 9px Inter, system-ui, sans-serif";
+    ctx.fillText(ss.label + " (" + ss.n + ")", cx, cy + 34);
   }
 }
 
 function updateWindRoseInfo(hour) {
   if (!hour) return;
   const bf = beaufort(hour.wind);
-  const col = wrColor(hour.wind, hour.gust);
+  const col = wrColor(hour.wind);
 
   const srcLabel = hour.isCurrent
     ? `<span class="wr-src wr-src-live">⚡ model · sada</span>`
@@ -1635,6 +1648,31 @@ function updateWindRoseInfo(hour) {
     `<span class="wr-dot" style="background:#5598e7"></span>` +
     `<span class="wr-ik">Oborina</span>` +
     `<span class="wr-iv">${(hour.precip || 0).toFixed(1)} mm · oblaci ${hour.cloud != null ? Math.round(hour.cloud) + "%" : "—"}</span>`;
+
+  const pressEl = document.getElementById("wrPressInfo");
+  if (pressEl && hour.pres != null) {
+    const hours = state.mgHours || [];
+    const idx = state.wrIdx || 0;
+    const prevPres = idx > 0 && hours[idx - 1] ? hours[idx - 1].pres : null;
+    let trendHtml = "";
+    if (prevPres != null) {
+      const diff = hour.pres - prevPres;
+      let arrow, color;
+      if (diff > 1) { arrow = "↑"; color = "#3a8fd4"; }
+      else if (diff > 0.3) { arrow = "↗"; color = "#5cb5a0"; }
+      else if (diff > -0.3) { arrow = "→"; color = "#90a4ae"; }
+      else if (diff > -1) { arrow = "↘"; color = "#e9a040"; }
+      else { arrow = "↓"; color = "#d05050"; }
+      trendHtml = ` <span style="color:${color};font-weight:800">${arrow}</span>`;
+    }
+    pressEl.innerHTML =
+      `<span class="wr-dot" style="background:#90a4ae"></span>` +
+      `<span class="wr-ik">Tlak</span>` +
+      `<span class="wr-iv">${Math.round(hour.pres)} hPa${trendHtml}</span>`;
+    pressEl.style.display = "";
+  } else if (pressEl) {
+    pressEl.style.display = "none";
+  }
 }
 
 function updateWindRoseTime(idx) {
