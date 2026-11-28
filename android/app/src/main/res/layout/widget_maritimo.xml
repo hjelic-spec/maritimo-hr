@@ -84,8 +84,10 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:paddingEnd="4dp"
-            android:text="&#x1F4A8;"
-            android:textSize="11sp" />
+            android:text="kn"
+            android:textColor="#90A4AE"
+            android:textSize="10sp"
+            android:textStyle="bold" />
 
         <TextView
             android:id="@+id/widget_h0"
