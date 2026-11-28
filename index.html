@@ -41,7 +41,7 @@
 
   <!-- Leaflet -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.min.css" />
-  <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.min.js" defer></script>
   <link rel="apple-touch-icon" href="icons/icon-192.svg" />
 
   <!-- Preconnect & Styles -->
@@ -50,7 +50,7 @@
   <link rel="preconnect" href="https://api.open-meteo.com" />
   <link rel="preconnect" href="https://marine-api.open-meteo.com" />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" />
-  <link rel="stylesheet" href="styles.css?v=3" />
+  <link rel="stylesheet" href="styles.css?v=4" />
 
   <!-- Structured Data (JSON-LD) -->
   <script type="application/ld+json">
@@ -173,20 +173,9 @@
       <div class="wx-scroll">
         <div id="meteograms"></div>
 
-        <div class="mg-legend">
-          <span><i class="sw wind"></i> vjetar</span>
-          <span><i class="sw gust"></i> udari</span>
-          <span><i class="sw wave"></i> valovi</span>
-          <span><i class="sw rain"></i> kiša</span>
-          <span><i class="sw cloud"></i> oblaci</span>
-          <span><i class="sw air"></i> zrak °C</span>
-          <span><i class="sw sea"></i> more °C</span>
-          <span><i class="sw pres"></i> tlak</span>
-        </div>
-
         <p class="disclaimer">
-          Meteogrami: Open-Meteo (3 dana). Povucite lijevo/desno za sutra i prekosutra.
-          Prijeđite mišem ili dodirnite graf za detalje po satu.
+          Meteogram: Open-Meteo (3 dana, 5 modela). Scroll horizontalno za sutra i prekosutra.
+          Boje označavaju jačinu vjetra/valova — toplije boje = jači uvjeti.
         </p>
       </div>
     </section>
@@ -209,6 +198,7 @@
           <div class="wr-info-row" id="wrWaveInfo"></div>
           <div class="wr-info-row" id="wrTempInfo"></div>
           <div class="wr-info-row" id="wrRainInfo"></div>
+          <div class="wr-info-row" id="wrPressInfo"></div>
         </div>
         <p class="disclaimer">
           Ruža vjetrova prikazuje smjer i jačinu vjetra iz prognoze (Open-Meteo).
@@ -300,7 +290,7 @@
 
         <div class="card info-card">
           <h3>⚙️ Model prognoze</h3>
-          <p>Meteogram (vjetar, temperatura, tlak, oborina, oblaci) računa se iz odabranog modela.
+          <p>Tab Prognoza i Ruža vjetrova koriste odabrani model. <strong>Meteogram prikazuje sve modele odjednom</strong> za usporedbu.
           <strong>Valovi i temperatura mora</strong> dolaze iz pomorskog modela neovisno o ovom odabiru.
           Zadani model je <strong>ARPAE ICON-2I</strong> — talijanski model visoke rezolucije, optimalan za Jadran.</p>
           <select id="modelSelect" class="model-select">
@@ -317,9 +307,12 @@
           <h3>🌤️ Tab Prognoza</h3>
           <p>Dnevni pregled za <strong>3 dana</strong> s ključnim podacima za svaki dan:</p>
           <ul>
-            <li><strong>Vjetar</strong> — maksimalni stalni vjetar i udari (čvorovi), Beaufortov stupanj.</li>
+            <li><strong>Vjetar</strong> — maksimalni stalni vjetar i udari (čvorovi), Beaufortov stupanj, s pregledom po periodima dana (jutro/podne/večer/noć).</li>
+            <li><strong>Satni timeline</strong> — obojana traka koja pokazuje jačinu vjetra kroz dan (od bijele do ljubičaste).</li>
             <li><strong>Valovi</strong> — maksimalna visina i stanje mora po Douglasovoj ljestvici.</li>
             <li><strong>Temperature</strong> — raspon zraka i prosječna temperatura mora.</li>
+            <li><strong>Oblačnost</strong> — prosječna oblačnost s opisom (vedro, pretežno oblačno…).</li>
+            <li><strong>Tlak</strong> — prosječni tlak s oznakom trenda (↑ raste, → stabilan, ↓ pada).</li>
             <li><strong>Kiša</strong> — ukupna oborina (ako je ima).</li>
             <li><strong>Upozorenja</strong> — automatska (iz prognoze) i službena (DHMZ).</li>
           </ul>
@@ -362,31 +355,32 @@
             <li>Prikazuje <strong>smjer i jačinu vjetra</strong> na interaktivnoj kompasnoj ruži
             s hrvatskim imenima vjetrova (Bura, Jugo, Maestral…).</li>
             <li><strong>Klizač</strong> na vrhu — pomičite za pregled po satima (3 dana prognoze).</li>
-            <li><strong>Boja klina</strong> odgovara semaforskoj procjeni:
-            zelena (povoljno), žuta (oprez), crvena→ljubičasta (nepovoljno, jače = tamnije).</li>
+            <li><strong>Klin vjetra</strong> — prstenasti oblik (od unutarnjeg kruga prema van) čija veličina
+            odgovara jačini vjetra. Koristi <strong>točan smjer u stupnjevima</strong>, ne samo 8 kompasnih smjerova.</li>
+            <li><strong>Boja klina</strong> koristi istu 10-stupanjsku paletu kao meteogram:
+            bijela→plava→zelena→žuta→narančasta→crvena→ljubičasta.</li>
+            <li><strong>Zona udara</strong> — polutransparentno ispunjenje iza klina pokazuje doseg udara vjetra s isprekidanim rubom.</li>
             <li><strong>Bf oznaka</strong> u klinu prikazuje stupanj po Beaufortovoj ljestvici.</li>
-            <li><strong>Isprekidani luk</strong> oko klina prikazuje jačinu udara vjetra.</li>
-            <li><strong>Skala</strong> — krugovi po 5 čvorova (do 20 čv), oznake na N osi.</li>
-            <li><strong>Zvjezdasta pozadina</strong> — dekorativna kompasna ruža s 8 krakova.</li>
-            <li><strong>Sredina kruga</strong> — naziv vjetra, brzina (stalni/udari) u boji semafora,
-            opis stanja vjetra po Beaufortu, visina valova sa stanjem mora.</li>
-            <li><strong>Dodirnite sredinu</strong> za osvježavanje podataka i prikaz trenutnog stanja
-            (interpolirani model, ne mjerena postaja).</li>
-            <li>Oznaka <strong>⚡ model · sada</strong> znači da se prikazuje najnoviji podatak iz modela;
+            <li><strong>Dinamička skala</strong> — prilagođava se stvarnoj jačini vjetra (15/20/30/40/50 čv)
+            umjesto fiksne skale, jer bura na Jadranu može premašiti 50 čv.</li>
+            <li><strong>Sredina kruga</strong> — naziv vjetra, smjer u stupnjevima, brzina (stalni/udari),
+            opis po Beaufortu, visina valova sa stanjem mora.</li>
+            <li><strong>Dodirnite sredinu</strong> za osvježavanje podataka i prikaz trenutnog stanja.</li>
+            <li>Oznaka <strong>⚡ model · sada</strong> znači najnoviji podatak iz modela;
             <strong>📊 prognoza</strong> znači podatak iz satne prognoze.</li>
           </ul>
         </div>
 
         <div class="card info-card">
           <h3>📈 Tab Meteogram</h3>
-          <p>Interaktivni graf prognoze za 3 dana s detaljnim satnim podacima.</p>
+          <p>Tablični prikaz prognoze za 3 dana u stilu <strong>Windguru</strong>, sa svim modelima odjednom.</p>
           <ul>
-            <li>Šest panela odozgo: <strong>vjetar + udari</strong>, <strong>valovi</strong>, kiša,
-            oblaci, temperatura (zrak + more), tlak. Vjetar i valovi su istaknuti kao najvažniji.</li>
-            <li><strong>Strelice</strong> iznad panela vjetra pokazuju <strong>smjer kamo vjetar puše</strong>, za svaki sat.</li>
-            <li>Jedan dan stane na širinu ekrana; <strong>povuci lijevo/desno</strong> za sutra i prekosutra.</li>
-            <li>Prijeđi mišem (ili dodirni) po grafu — detalji za taj sat prikažu se u <strong>okviru iznad</strong>.</li>
-            <li><strong>Legenda</strong> ispod grafa objašnjava boje linija i područja.</li>
+            <li><strong>5 modela</strong> prikazano jedan ispod drugog: ARPAE ICON-2I, Météo-France, ECMWF IFS, DWD ICON, NOAA GFS.</li>
+            <li>Svaki model ima retke za: <strong>vjetar, udare, smjer</strong> (strelicama), <strong>temperaturu, oblake, kišu i tlak</strong> (strelice trenda).</li>
+            <li><strong>Obojane ćelije</strong> — boja odgovara jačini (bijela→zelena→žuta→crvena→ljubičasta za vjetar).</li>
+            <li><strong>Pomorski podaci</strong> (valovi, temperatura mora) prikazani su zasebno na vrhu jer dolaze iz istog pomorskog modela.</li>
+            <li><strong>Vodoravni pomak</strong> — pomičite tablicu lijevo/desno za pregled svih 72 sata.</li>
+            <li>Usporedba modela omogućuje procjenu <strong>pouzdanosti prognoze</strong> — ako se svi slažu, prognoza je sigurnija.</li>
           </ul>
         </div>
 
@@ -398,19 +392,19 @@
           <table class="sea-state-tbl">
             <thead><tr><th>Bf</th><th>Opis</th><th>Brzina vjetra</th></tr></thead>
             <tbody>
-              <tr><td>0</td><td>tišina</td><td>&lt; 1 čv</td></tr>
-              <tr><td>1</td><td>lahor</td><td>1–3 čv</td></tr>
-              <tr><td>2</td><td>povjetarac</td><td>4–6 čv</td></tr>
-              <tr><td>3</td><td>slab vjetar</td><td>7–10 čv</td></tr>
-              <tr><td>4</td><td>umjeren vjetar</td><td>11–16 čv</td></tr>
-              <tr><td>5</td><td>umjereno jak</td><td>17–21 čv</td></tr>
-              <tr><td>6</td><td>jak vjetar</td><td>22–27 čv</td></tr>
-              <tr><td>7</td><td>žestok vjetar</td><td>28–33 čv</td></tr>
-              <tr><td>8</td><td>olujni vjetar</td><td>34–40 čv</td></tr>
-              <tr><td>9</td><td>jaka oluja</td><td>41–47 čv</td></tr>
-              <tr><td>10</td><td>vrlo jaka oluja</td><td>48–55 čv</td></tr>
-              <tr><td>11</td><td>orkanska oluja</td><td>56–63 čv</td></tr>
-              <tr><td>12</td><td>orkan</td><td>≥ 64 čv</td></tr>
+              <tr style="background:#ffffff"><td>0</td><td>tišina</td><td>&lt; 1 čv</td></tr>
+              <tr style="background:#e1f5fe"><td>1</td><td>lahor</td><td>1–3 čv</td></tr>
+              <tr style="background:#b2ebf2"><td>2</td><td>povjetarac</td><td>4–6 čv</td></tr>
+              <tr style="background:#80cbc4"><td>3</td><td>slab vjetar</td><td>7–10 čv</td></tr>
+              <tr style="background:#a5d6a7"><td>4</td><td>umjeren vjetar</td><td>11–16 čv</td></tr>
+              <tr style="background:#fff176"><td>5</td><td>umjereno jak</td><td>17–21 čv</td></tr>
+              <tr style="background:#ffb74d"><td>6</td><td>jak vjetar</td><td>22–27 čv</td></tr>
+              <tr style="background:#ff8a65;color:#fff"><td>7</td><td>žestok vjetar</td><td>28–33 čv</td></tr>
+              <tr style="background:#ef5350;color:#fff"><td>8</td><td>olujni vjetar</td><td>34–40 čv</td></tr>
+              <tr style="background:#ef5350;color:#fff"><td>9</td><td>jaka oluja</td><td>41–47 čv</td></tr>
+              <tr style="background:#ab47bc;color:#fff"><td>10</td><td>vrlo jaka oluja</td><td>48–55 čv</td></tr>
+              <tr style="background:#ab47bc;color:#fff"><td>11</td><td>orkanska oluja</td><td>56–63 čv</td></tr>
+              <tr style="background:#ab47bc;color:#fff"><td>12</td><td>orkan</td><td>≥ 64 čv</td></tr>
             </tbody>
           </table>
           <p class="info-note">Za manje brodice na Jadranu, Bf 0–3 su povoljni,
@@ -424,16 +418,16 @@
           <table class="sea-state-tbl">
             <thead><tr><th>Stupanj</th><th>Opis</th><th>Visina valova</th></tr></thead>
             <tbody>
-              <tr><td>0</td><td>mirno</td><td>0 m</td></tr>
-              <tr><td>1</td><td>gotovo mirno</td><td>0–0,1 m</td></tr>
-              <tr><td>2</td><td>malo valovito</td><td>0,1–0,5 m</td></tr>
-              <tr><td>3</td><td>umjereno valovito</td><td>0,5–1,25 m</td></tr>
-              <tr><td>4</td><td>valovito</td><td>1,25–2,5 m</td></tr>
-              <tr><td>5</td><td>jako valovito</td><td>2,5–4 m</td></tr>
-              <tr><td>6</td><td>uzburkano</td><td>4–6 m</td></tr>
-              <tr><td>7</td><td>vrlo uzburkano</td><td>6–9 m</td></tr>
-              <tr><td>8</td><td>visoko</td><td>9–14 m</td></tr>
-              <tr><td>9</td><td>iznimno</td><td>&gt; 14 m</td></tr>
+              <tr style="background:#ffffff"><td>0</td><td>mirno</td><td>0 m</td></tr>
+              <tr style="background:#e0f7fa"><td>1</td><td>gotovo mirno</td><td>0–0,1 m</td></tr>
+              <tr style="background:#e0f7fa"><td>2</td><td>malo valovito</td><td>0,1–0,5 m</td></tr>
+              <tr style="background:#80deea"><td>3</td><td>umjereno valovito</td><td>0,5–1,25 m</td></tr>
+              <tr style="background:#4dd0e1"><td>4</td><td>valovito</td><td>1,25–2,5 m</td></tr>
+              <tr style="background:#ffb74d"><td>5</td><td>jako valovito</td><td>2,5–4 m</td></tr>
+              <tr style="background:#ff8a65;color:#fff"><td>6</td><td>uzburkano</td><td>4–6 m</td></tr>
+              <tr style="background:#ef5350;color:#fff"><td>7</td><td>vrlo uzburkano</td><td>6–9 m</td></tr>
+              <tr style="background:#ef5350;color:#fff"><td>8</td><td>visoko</td><td>9–14 m</td></tr>
+              <tr style="background:#ef5350;color:#fff"><td>9</td><td>iznimno</td><td>&gt; 14 m</td></tr>
             </tbody>
           </table>
           <p class="info-note">Za manje brodice na Jadranu, stupnjevi 0–2 su povoljni,
@@ -578,6 +572,6 @@
   </div>
 
   <script src="capacitor.js" onerror=""></script>
-  <script src="app.js?v=3"></script>
+  <script src="app.js?v=4"></script>
 </body>
 </html>
