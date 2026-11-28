@@ -721,6 +721,9 @@ body {
 .wg-data-row:last-child td {
   border-bottom: none;
 }
+.wg-header-legends {
+  padding: 10px 12px 6px;
+}
 .wg-footer {
   padding: 10px 12px;
 }
