@@ -70,7 +70,7 @@ const state = { spots: [], center: { lat: 44.72, lon: 14.55 }, active: null,
   capitanies: [], regions: [], regionId: null, regionRe: /$^/, mgDefaultIdx: 0,
   fuelStations: [], vodicFilter: "all",
   model: (() => { try { const m = localStorage.getItem("mgModel"); return m && m !== "best_match" ? m : "italia_meteo_arpae_icon_2i"; } catch (e) { return "italia_meteo_arpae_icon_2i"; } })(),
-  wrIdx: 0, userLocs: [] };
+  allModelData: null, wrIdx: 0, userLocs: [] };
 
 // ---- User locations (localStorage) ----
 function loadUserLocs() {
@@ -677,15 +677,20 @@ function renderWarnings(dhmz) {
 // Učitaj vrijeme za lokaciju i osvježi tab Vrijeme
 async function loadWeather(lat, lon, name) {
   state.wx = { name, lat, lon, fc: null, mar: null, loading: true };
-  const w = await fetchWeather(lat, lon);
-  state.wx = { ...w, name, lat, lon };
+  state.allModelData = null;
+  const mgEl = document.getElementById("meteograms");
+  if (mgEl) mgEl.innerHTML = '<div class="card wg-loading"><div class="detail-empty">⏳ Učitavam sve modele prognoze...</div></div>';
+  const data = await fetchAllModelsWeather(lat, lon);
+  state.allModelData = data;
+  let modelIdx = ALL_MODELS.findIndex(m => m.key === state.model);
+  if (modelIdx < 0 || !data.models[modelIdx]) modelIdx = ALL_MODELS.findIndex(m => m.isDefault);
+  if (modelIdx < 0) modelIdx = 0;
+  state.wx = { fc: data.models[modelIdx], mar: data.marine, name, lat, lon };
   processWeatherData(state.wx);
   renderForecastSummary();
   renderWarnings(state.dhmz);
   refreshWindRose();
-  const mgEl = document.getElementById("meteograms");
-  if (mgEl) mgEl.innerHTML = "";
-  if (document.getElementById("tab-meteogram").classList.contains("active")) renderMeteogramSvg();
+  if (document.getElementById("tab-meteogram").classList.contains("active")) renderMultiModelMeteogram();
   return state.wx;
 }
 
@@ -748,10 +753,15 @@ function wireTabs() {
     if (name === "ruza" && state.mgHours.length) {
       setTimeout(() => drawWindRose(state.mgHours[state.wrIdx || 0]), 50);
     }
-    if (name === "meteogram" && state.mgHours.length) {
+    if (name === "meteogram") {
       setTimeout(() => {
-        const el = document.getElementById("meteograms");
-        if (el && !el.children.length) renderMeteogramSvg();
+        renderMultiModelMeteogram();
+        if (!state.allModelData && state.wx && state.wx.lat != null) {
+          fetchAllModelsWeather(state.wx.lat, state.wx.lon).then(data => {
+            state.allModelData = data;
+            renderMultiModelMeteogram();
+          });
+        }
       }, 50);
     }
   }
@@ -827,10 +837,21 @@ function wireModel() {
   const sel = document.getElementById("modelSelect");
   if (!sel) return;
   sel.value = state.model;
-  sel.onchange = async () => {
+  sel.onchange = () => {
     state.model = sel.value;
     try { localStorage.setItem("mgModel", state.model); } catch (e) {}
-    if (state.wx) await loadWeather(state.wx.lat, state.wx.lon, state.wx.name);
+    if (state.allModelData) {
+      let idx = ALL_MODELS.findIndex(m => m.key === state.model);
+      if (idx >= 0 && state.allModelData.models[idx]) {
+        state.wx = { ...state.wx, fc: state.allModelData.models[idx] };
+        processWeatherData(state.wx);
+        renderForecastSummary();
+        renderWarnings(state.dhmz);
+        refreshWindRose();
+        return;
+      }
+    }
+    if (state.wx) loadWeather(state.wx.lat, state.wx.lon, state.wx.name);
   };
 }
 
@@ -1040,6 +1061,227 @@ function renderMapLocList() {
       fillLocSelect();
     };
   });
+}
+
+// ================= MULTI-MODEL WINDGURU METEOGRAM =================
+const ALL_MODELS = [
+  { key: "italia_meteo_arpae_icon_2i", label: "ARPAE ICON-2I", desc: "Italija / Jadran", isDefault: true },
+  { key: "icon_seamless", label: "DWD ICON", desc: "Njemačka" },
+  { key: "ecmwf_ifs025", label: "ECMWF IFS", desc: "Europa" },
+  { key: "meteofrance_seamless", label: "Météo-France", desc: "ARPEGE / AROME" },
+  { key: "gfs_seamless", label: "NOAA GFS", desc: "SAD" }
+];
+
+function windCellColor(kn) {
+  if (kn == null) return { bg: '#f0f0f0', fg: '#999' };
+  if (kn < 2) return { bg: '#ffffff', fg: '#4a6070' };
+  if (kn < 5) return { bg: '#e1f5fe', fg: '#1a3a5c' };
+  if (kn < 8) return { bg: '#b2ebf2', fg: '#1a3a5c' };
+  if (kn < 12) return { bg: '#80cbc4', fg: '#1a3a5c' };
+  if (kn < 16) return { bg: '#a5d6a7', fg: '#1a3a5c' };
+  if (kn < 20) return { bg: '#fff176', fg: '#3a3000' };
+  if (kn < 25) return { bg: '#ffb74d', fg: '#3a2000' };
+  if (kn < 30) return { bg: '#ff8a65', fg: '#fff' };
+  if (kn < 40) return { bg: '#ef5350', fg: '#fff' };
+  return { bg: '#ab47bc', fg: '#fff' };
+}
+function waveCellColor(m) {
+  if (m == null) return { bg: '#f0f0f0', fg: '#999' };
+  if (m < 0.2) return { bg: '#ffffff', fg: '#4a6070' };
+  if (m < 0.5) return { bg: '#e0f7fa', fg: '#1a3a5c' };
+  if (m < 1.0) return { bg: '#80deea', fg: '#1a3a5c' };
+  if (m < 1.5) return { bg: '#4dd0e1', fg: '#1a3a5c' };
+  if (m < 2.0) return { bg: '#ffb74d', fg: '#3a2000' };
+  if (m < 3.0) return { bg: '#ff8a65', fg: '#fff' };
+  return { bg: '#ef5350', fg: '#fff' };
+}
+function tempCellColor(t) {
+  if (t == null) return { bg: '#f0f0f0', fg: '#999' };
+  if (t < 5) return { bg: '#bbdefb', fg: '#1a3a5c' };
+  if (t < 10) return { bg: '#b2ebf2', fg: '#1a3a5c' };
+  if (t < 15) return { bg: '#c8e6c9', fg: '#1a3a5c' };
+  if (t < 20) return { bg: '#fff9c4', fg: '#3a3000' };
+  if (t < 25) return { bg: '#ffe0b2', fg: '#3a2000' };
+  if (t < 30) return { bg: '#ffab91', fg: '#3a1000' };
+  return { bg: '#ef9a9a', fg: '#611' };
+}
+function cloudCellColor(pct) {
+  if (pct == null) return { bg: '#f0f0f0', fg: '#999' };
+  const g = Math.round(255 - (pct / 100) * 80);
+  return { bg: `rgb(${g},${Math.min(255,g+2)},${Math.min(255,g+5)})`, fg: pct > 60 ? '#3a4550' : '#7a8890' };
+}
+function rainCellColor(mm) {
+  if (mm == null || mm < 0.05) return { bg: '#ffffff', fg: '#ccc' };
+  if (mm < 0.5) return { bg: '#e3f2fd', fg: '#1a3a5c' };
+  if (mm < 2) return { bg: '#90caf9', fg: '#1a3a5c' };
+  if (mm < 5) return { bg: '#42a5f5', fg: '#fff' };
+  if (mm < 10) return { bg: '#1e88e5', fg: '#fff' };
+  return { bg: '#1565c0', fg: '#fff' };
+}
+
+async function fetchAllModelsWeather(lat, lon) {
+  const fetches = ALL_MODELS.map(m => {
+    const cp = m.isDefault ? '&current=wind_speed_10m,wind_gusts_10m,wind_direction_10m,temperature_2m,precipitation,cloud_cover' : '';
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
+      `${cp}&hourly=wind_speed_10m,wind_gusts_10m,wind_direction_10m,precipitation,cloud_cover,pressure_msl,temperature_2m` +
+      `&wind_speed_unit=kn&timezone=Europe%2FZagreb&forecast_days=3&models=${m.key}`;
+    return fetch(url).then(r => r.json()).then(d => d.error ? null : d).catch(() => null);
+  });
+  const mUrl = `https://marine-api.open-meteo.com/v1/marine?latitude=${lat}&longitude=${lon}` +
+    `&current=wave_height,sea_surface_temperature&hourly=wave_height,sea_surface_temperature&timezone=Europe%2FZagreb&forecast_days=3`;
+  fetches.push(fetch(mUrl).then(r => r.json()).then(d => d.error ? null : d).catch(() => null));
+  const results = await Promise.allSettled(fetches);
+  return {
+    models: ALL_MODELS.map((_, i) => results[i].status === 'fulfilled' ? results[i].value : null),
+    marine: results[ALL_MODELS.length].status === 'fulfilled' ? results[ALL_MODELS.length].value : null
+  };
+}
+
+function buildMultiModelTable(allData, marineData, times) {
+  if (!times.length) return '<div class="detail-empty">Prognoza nedostupna.</div>';
+  const n = times.length;
+  const daySpans = [];
+  let curDate = null, curStart = 0;
+  times.forEach((t, i) => {
+    if (t.date !== curDate) {
+      if (curDate) daySpans.push({ date: curDate, start: curStart, count: i - curStart });
+      curDate = t.date; curStart = i;
+    }
+  });
+  if (curDate) daySpans.push({ date: curDate, start: curStart, count: n - curStart });
+
+  const cl = (val, colors, fmt) => {
+    const display = val == null ? '—' : (fmt ? fmt(val) : val);
+    return `<td class="wg-cell" style="background:${colors.bg};color:${colors.fg}">${display}</td>`;
+  };
+
+  let html = '<div class="wg-container"><table class="wg-table"><thead>';
+  html += '<tr class="wg-day-row"><th class="wg-label-cell wg-corner"></th>';
+  daySpans.forEach((ds, idx) => {
+    const d = new Date(ds.date + 'T00:00:00');
+    const name = idx === 0 ? 'Danas' : idx === 1 ? 'Sutra' : DANI[d.getDay()];
+    html += `<th colspan="${ds.count}" class="wg-day-cell">${name} ${d.getDate()}.${d.getMonth()+1}.</th>`;
+  });
+  html += '</tr><tr class="wg-hour-row"><th class="wg-label-cell wg-corner">h</th>';
+  times.forEach(t => {
+    const cls = t.hour === 0 ? ' wg-midnight' : (t.hour % 6 === 0 ? ' wg-6h' : '');
+    html += `<th class="wg-time-cell${cls}">${String(t.hour).padStart(2,'0')}</th>`;
+  });
+  html += '</tr></thead><tbody>';
+
+  if (marineData && marineData.hourly) {
+    const mh = marineData.hourly;
+    const waveByTime = {}, seaByTime = {};
+    (mh.time || []).forEach((t, i) => {
+      waveByTime[t] = mh.wave_height ? mh.wave_height[i] : null;
+      seaByTime[t] = mh.sea_surface_temperature ? mh.sea_surface_temperature[i] : null;
+    });
+    html += `<tr class="wg-section-row"><td class="wg-label-cell wg-section-label" colspan="${n+1}">🌊 Pomorski model</td></tr>`;
+    html += '<tr class="wg-data-row"><td class="wg-label-cell wg-rlabel"><span class="wg-row-icon" style="background:#1baf7a"></span>Valovi m</td>';
+    times.forEach(t => { const v = waveByTime[t.iso]; html += cl(v, waveCellColor(v), v => v.toFixed(1)); });
+    html += '</tr><tr class="wg-data-row"><td class="wg-label-cell wg-rlabel"><span class="wg-row-icon" style="background:#1baf7a"></span>More °C</td>';
+    times.forEach(t => { const v = seaByTime[t.iso]; html += cl(v, tempCellColor(v), v => Math.round(v)); });
+    html += '</tr>';
+  }
+
+  allData.forEach((md, mIdx) => {
+    const model = ALL_MODELS[mIdx];
+    if (!md || !md.hourly) {
+      html += `<tr class="wg-section-row"><td class="wg-label-cell wg-section-label" colspan="${n+1}">${model.isDefault ? '⚡' : '📡'} ${model.label} — <span class="wg-section-err">nedostupno</span></td></tr>`;
+      return;
+    }
+    const h = md.hourly, valByTime = {};
+    h.time.forEach((t, i) => {
+      valByTime[t] = {
+        wind: h.wind_speed_10m ? h.wind_speed_10m[i] : null,
+        gust: h.wind_gusts_10m ? h.wind_gusts_10m[i] : null,
+        dir: h.wind_direction_10m ? h.wind_direction_10m[i] : null,
+        temp: h.temperature_2m ? h.temperature_2m[i] : null,
+        cloud: h.cloud_cover ? h.cloud_cover[i] : null,
+        precip: h.precipitation ? h.precipitation[i] : null,
+        pres: h.pressure_msl ? h.pressure_msl[i] : null,
+      };
+    });
+    const badge = model.isDefault ? ' (zadano)' : '';
+    const icon = model.isDefault ? '⚡' : '📡';
+    html += `<tr class="wg-section-row${model.isDefault ? ' wg-default-model' : ''}"><td class="wg-label-cell wg-section-label" colspan="${n+1}">${icon} ${model.label} <span class="wg-section-desc">— ${model.desc}${badge}</span></td></tr>`;
+
+    html += '<tr class="wg-data-row"><td class="wg-label-cell wg-rlabel"><span class="wg-row-icon" style="background:#2a78d6"></span>Vjetar čv</td>';
+    times.forEach(t => { const v = valByTime[t.iso]; const w = v ? v.wind : null; html += cl(w, windCellColor(w), v => Math.round(v)); });
+    html += '</tr>';
+
+    html += '<tr class="wg-data-row"><td class="wg-label-cell wg-rlabel"><span class="wg-row-icon" style="background:#9ec5f4"></span>Udari čv</td>';
+    times.forEach(t => { const v = valByTime[t.iso]; const g = v ? v.gust : null; html += cl(g, windCellColor(g), v => Math.round(v)); });
+    html += '</tr>';
+
+    html += '<tr class="wg-data-row wg-dir-row"><td class="wg-label-cell wg-rlabel"><span class="wg-row-icon" style="background:#5f7f9e"></span>Smjer</td>';
+    times.forEach(t => {
+      const v = valByTime[t.iso]; const d = v ? v.dir : null;
+      if (d != null) {
+        const rot = Math.round((d + 180) % 360);
+        html += `<td class="wg-cell wg-dir-cell" style="background:#f4f7fa;color:#3a5570"><span class="wg-arrow" style="transform:rotate(${rot}deg)">↑</span></td>`;
+      } else {
+        html += '<td class="wg-cell" style="background:#f0f0f0;color:#999">—</td>';
+      }
+    });
+    html += '</tr>';
+
+    html += '<tr class="wg-data-row"><td class="wg-label-cell wg-rlabel"><span class="wg-row-icon" style="background:#eb6834"></span>Temp °C</td>';
+    times.forEach(t => { const v = valByTime[t.iso]; const temp = v ? v.temp : null; html += cl(temp, tempCellColor(temp), v => Math.round(v)); });
+    html += '</tr>';
+
+    html += '<tr class="wg-data-row"><td class="wg-label-cell wg-rlabel"><span class="wg-row-icon" style="background:#a0adb8"></span>Oblaci %</td>';
+    times.forEach(t => { const v = valByTime[t.iso]; const c = v ? v.cloud : null; html += cl(c, cloudCellColor(c), v => Math.round(v)); });
+    html += '</tr>';
+
+    html += '<tr class="wg-data-row"><td class="wg-label-cell wg-rlabel"><span class="wg-row-icon" style="background:#4d94e8"></span>Kiša mm</td>';
+    times.forEach(t => { const v = valByTime[t.iso]; const r = v ? v.precip : null; html += cl(r, rainCellColor(r), v => v < 0.05 ? '' : v.toFixed(1)); });
+    html += '</tr>';
+
+    html += '<tr class="wg-data-row"><td class="wg-label-cell wg-rlabel"><span class="wg-row-icon" style="background:#5a48c4"></span>Tlak hPa</td>';
+    times.forEach(t => { const v = valByTime[t.iso]; const p = v ? v.pres : null; html += cl(p, { bg: '#f8f9fa', fg: '#4a5560' }, v => Math.round(v)); });
+    html += '</tr>';
+  });
+
+  html += '</tbody></table></div>';
+  return html;
+}
+
+function renderMultiModelMeteogram() {
+  const el = document.getElementById('meteograms');
+  if (!el) return;
+  const data = state.allModelData;
+  if (!data) {
+    el.innerHTML = '<div class="card wg-loading"><div class="detail-empty">⏳ Učitavam sve modele prognoze...</div></div>';
+    return;
+  }
+  const refModel = data.models.find(m => m && m.hourly);
+  if (!refModel) {
+    el.innerHTML = '<div class="card"><div class="detail-empty">Prognoza nedostupna.</div></div>';
+    return;
+  }
+  const times = refModel.hourly.time.map(t => {
+    const dt = new Date(t);
+    return { iso: t, date: t.slice(0, 10), hour: dt.getHours(), day: dt.getDay(), dt };
+  });
+  const tableHtml = buildMultiModelTable(data.models, data.marine, times);
+  el.innerHTML = `
+    ${tableHtml}
+    <div class="wg-footer">
+      <div class="wg-color-legend">
+        <span class="wg-legend-title">Vjetar (čv):</span>
+        <span class="wg-legend-swatch" style="background:#e1f5fe">2</span>
+        <span class="wg-legend-swatch" style="background:#b2ebf2">5</span>
+        <span class="wg-legend-swatch" style="background:#80cbc4">8</span>
+        <span class="wg-legend-swatch" style="background:#a5d6a7">12</span>
+        <span class="wg-legend-swatch" style="background:#fff176;color:#3a3000">16</span>
+        <span class="wg-legend-swatch" style="background:#ffb74d;color:#3a2000">20</span>
+        <span class="wg-legend-swatch" style="background:#ff8a65;color:#fff">25</span>
+        <span class="wg-legend-swatch" style="background:#ef5350;color:#fff">30</span>
+        <span class="wg-legend-swatch" style="background:#ab47bc;color:#fff">40+</span>
+      </div>
+      <div class="wg-source">Izvor: Open-Meteo · valovi: pomorski model · svi modeli prikazani za usporedbu</div>
+    </div>`;
 }
 
 // ================= BOOT =================

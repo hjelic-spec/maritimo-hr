@@ -173,20 +173,9 @@
       <div class="wx-scroll">
         <div id="meteograms"></div>
 
-        <div class="mg-legend">
-          <span><i class="sw wind"></i> vjetar</span>
-          <span><i class="sw gust"></i> udari</span>
-          <span><i class="sw wave"></i> valovi</span>
-          <span><i class="sw rain"></i> kiša</span>
-          <span><i class="sw cloud"></i> oblaci</span>
-          <span><i class="sw air"></i> zrak °C</span>
-          <span><i class="sw sea"></i> more °C</span>
-          <span><i class="sw pres"></i> tlak</span>
-        </div>
-
         <p class="disclaimer">
-          Meteogrami: Open-Meteo (3 dana). Povucite lijevo/desno za sutra i prekosutra.
-          Prijeđite mišem ili dodirnite graf za detalje po satu.
+          Meteogram: Open-Meteo (3 dana, 5 modela). Scroll horizontalno za sutra i prekosutra.
+          Boje označavaju jačinu vjetra/valova — toplije boje = jači uvjeti.
         </p>
       </div>
     </section>
@@ -300,7 +289,7 @@
 
         <div class="card info-card">
           <h3>⚙️ Model prognoze</h3>
-          <p>Meteogram (vjetar, temperatura, tlak, oborina, oblaci) računa se iz odabranog modela.
+          <p>Tab Prognoza i Ruža vjetrova koriste odabrani model. <strong>Meteogram prikazuje sve modele odjednom</strong> za usporedbu.
           <strong>Valovi i temperatura mora</strong> dolaze iz pomorskog modela neovisno o ovom odabiru.
           Zadani model je <strong>ARPAE ICON-2I</strong> — talijanski model visoke rezolucije, optimalan za Jadran.</p>
           <select id="modelSelect" class="model-select">
