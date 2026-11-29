@@ -1,5 +1,5 @@
 // Maritimo — pomorska vremenska prognoza za voditelje brodica (Jadran)
-// Prognoza + Meteogram + Ruža vjetrova + DHMZ upozorenja + Vodič (Open-Meteo, 7 dana).
+// Prognoza + Meteogram + Ruža vjetrova + DHMZ upozorenja + Vodič (Open-Meteo, 3 dana).
 
 const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
 const ARROWS = { N: "↓", NE: "↙", E: "←", SE: "↖", S: "↑", SW: "↗", W: "→", NW: "↘" };
@@ -132,13 +132,12 @@ function groupDays(wx) {
       sea: seaByTime[t] != null ? seaByTime[t] : null
     });
   });
-  return Object.keys(byDate).sort().slice(0, 7).map(date => ({ date, hours: byDate[date] }));
+  return Object.keys(byDate).sort().slice(0, 3).map(date => ({ date, hours: byDate[date] }));
 }
 
 function dayName(dateStr, idx) {
   if (idx === 0) return "Danas";
   if (idx === 1) return "Sutra";
-  if (idx === 2) return "Prekosutra";
   return DANI[new Date(dateStr).getDay()];
 }
 function dayLabelDate(dateStr) {
@@ -986,11 +985,11 @@ async function fetchAllModelsWeather(lat, lon) {
     const cp = m.isDefault ? '&current=wind_speed_10m,wind_gusts_10m,wind_direction_10m,temperature_2m,precipitation,cloud_cover' : '';
     const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
       `${cp}&hourly=wind_speed_10m,wind_gusts_10m,wind_direction_10m,precipitation,cloud_cover,pressure_msl,temperature_2m` +
-      `&wind_speed_unit=kn&timezone=Europe%2FZagreb&forecast_days=7&models=${m.key}`;
+      `&wind_speed_unit=kn&timezone=Europe%2FZagreb&forecast_days=3&models=${m.key}`;
     return fetch(url).then(r => r.json()).then(d => d.error ? null : d).catch(() => null);
   });
   const mUrl = `https://marine-api.open-meteo.com/v1/marine?latitude=${lat}&longitude=${lon}` +
-    `&current=wave_height,sea_surface_temperature&hourly=wave_height,sea_surface_temperature&timezone=Europe%2FZagreb&forecast_days=7`;
+    `&current=wave_height,sea_surface_temperature&hourly=wave_height,sea_surface_temperature&timezone=Europe%2FZagreb&forecast_days=3`;
   fetches.push(fetch(mUrl).then(r => r.json()).then(d => d.error ? null : d).catch(() => null));
   const results = await Promise.allSettled(fetches);
   return {
