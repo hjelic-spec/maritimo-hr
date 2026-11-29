@@ -207,10 +207,16 @@ function fcWindTimeline(hours, periods) {
     const pct = (i / (hours.length - 1)) * 100;
     labels.push(`<span class="fc-tl-lbl" style="left:${pct}%">${String(hours[i].hour).padStart(2,'0')}</span>`);
   }
+  const anchorHours = { jutro: 4, podne: 10, "večer": 16, "noć": 22 };
   const periodsRow = periods && periods.length > 1
-    ? `<div class="fc-periods-bar">${periods.map(p =>
-        `<div class="fc-period-seg" style="flex:${p.spanHours}"><span class="fc-period-name">${p.name}</span><span class="fc-period-wind" style="color:${p.wc.fg};background:${p.wc.bg}">${ARROWS[p.dirLabel]} ${windDisplay(p.maxW)}</span></div>`
-      ).join("")}</div>` : "";
+    ? `<div class="fc-periods-abs">${periods.map(p => {
+        const ah = anchorHours[p.name];
+        if (ah == null) return "";
+        const idx = hours.findIndex(h => h.hour === ah);
+        if (idx < 0) return "";
+        const pct = (idx / (hours.length - 1)) * 100;
+        return `<div class="fc-period-anchor" style="left:${pct}%"><span class="fc-period-name">${p.name}</span><span class="fc-period-wind" style="color:${p.wc.fg};background:${p.wc.bg}">${ARROWS[p.dirLabel]} ${windDisplay(p.maxW)}</span></div>`;
+      }).join("")}</div>` : "";
   return `<div class="fc-timeline">${periodsRow}<div class="fc-tl-bar">${cells.join("")}</div><div class="fc-tl-labels">${labels.join("")}</div></div>`;
 }
 
