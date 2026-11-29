@@ -1,5 +1,5 @@
 // Maritimo — pomorska vremenska prognoza za voditelje brodica (Jadran)
-// Prognoza + Meteogram + Ruža vjetrova + DHMZ upozorenja + Vodič (Open-Meteo, 3 dana).
+// Prognoza + Meteogram + Ruža vjetrova + DHMZ upozorenja + Vodič (Open-Meteo, 7 dana).
 
 const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
 const ARROWS = { N: "↓", NE: "↙", E: "←", SE: "↖", S: "↑", SW: "↗", W: "→", NW: "↘" };
@@ -70,7 +70,14 @@ const state = { spots: [], center: { lat: 44.72, lon: 14.55 }, active: null,
   capitanies: [], regions: [], regionId: null, regionRe: /$^/, mgDefaultIdx: 0,
   fuelStations: [], vodicFilter: "all",
   model: (() => { try { const m = localStorage.getItem("mgModel"); return m && m !== "best_match" ? m : "italia_meteo_arpae_icon_2i"; } catch (e) { return "italia_meteo_arpae_icon_2i"; } })(),
+  windUnit: (() => { try { return localStorage.getItem("windUnit") || "kn"; } catch (e) { return "kn"; } })(),
   allModelData: null, wrIdx: 0, userLocs: [] };
+
+function windDisplay(kn) {
+  if (state.windUnit === "kmh") return Math.round(kn * 1.852);
+  return Math.round(kn);
+}
+function windUnitLabel() { return state.windUnit === "kmh" ? "km/h" : "čv"; }
 
 // ---- User locations (localStorage) ----
 function loadUserLocs() {
@@ -125,12 +132,13 @@ function groupDays(wx) {
       sea: seaByTime[t] != null ? seaByTime[t] : null
     });
   });
-  return Object.keys(byDate).sort().slice(0, 3).map(date => ({ date, hours: byDate[date] }));
+  return Object.keys(byDate).sort().slice(0, 7).map(date => ({ date, hours: byDate[date] }));
 }
 
 function dayName(dateStr, idx) {
   if (idx === 0) return "Danas";
   if (idx === 1) return "Sutra";
+  if (idx === 2) return "Prekosutra";
   return DANI[new Date(dateStr).getDay()];
 }
 function dayLabelDate(dateStr) {
@@ -192,7 +200,7 @@ const FC_ICONS = {
 function fcWindTimeline(hours) {
   const cells = hours.map(h => {
     const c = windCellColor(Math.round(h.wind));
-    return `<div class="fc-tl-cell" style="background:${c.bg}" title="${String(h.hour).padStart(2,'0')}h: ${Math.round(h.wind)} čv"></div>`;
+    return `<div class="fc-tl-cell" style="background:${c.bg}" title="${String(h.hour).padStart(2,'0')}h: ${windDisplay(h.wind)} ${windUnitLabel()}"></div>`;
   });
   const labels = [];
   const step = hours.length > 12 ? 6 : 3;
@@ -224,7 +232,7 @@ function fcPeriodSummary(hours) {
     const avgDir = subset.reduce((s, h) => s + h.dir, 0) / subset.length;
     const wc = windCellColor(Math.round(maxW));
     const dirLabel = dirTo8(avgDir);
-    result.push({ name: p.name, maxW, maxG, dirLabel, wc });
+    result.push({ name: p.name, maxW, maxG, dirLabel, wc, spanHours: subset.length });
   }
   return result;
 }
@@ -278,8 +286,8 @@ function renderForecastSummary() {
     }
 
     const periods = fcPeriodSummary(d.hours);
-    const periodsHtml = periods.length > 1 ? `<div class="fc-periods">${periods.map(p =>
-      `<div class="fc-period"><span class="fc-period-name">${p.name}</span><span class="fc-period-wind" style="color:${p.wc.fg};background:${p.wc.bg}">${ARROWS[p.dirLabel]} ${Math.round(p.maxW)}</span></div>`
+    const periodsHtml = periods.length > 1 ? `<div class="fc-periods-bar">${periods.map(p =>
+      `<div class="fc-period-seg" style="flex:${p.spanHours}"><div class="fc-period-seg-bar" style="background:${p.wc.bg}"></div><div class="fc-period-seg-info"><span class="fc-period-name">${p.name}</span><span class="fc-period-wind" style="color:${p.wc.fg};background:${p.wc.bg}">${ARROWS[p.dirLabel]} ${windDisplay(p.maxW)}</span></div></div>`
     ).join("")}</div>` : "";
 
     const headerBg = v.level === "r" ? "rgba(224,85,85,0.08)" : v.level === "a" ? "rgba(232,168,48,0.08)" : "rgba(52,199,112,0.06)";
@@ -295,7 +303,7 @@ function renderForecastSummary() {
           <div class="fc-detail-icon wind">${FC_ICONS.wind}</div>
           <div class="fc-detail-body">
             <span class="fc-detail-lbl">Vjetar</span>
-            <span class="fc-detail-val">${wDir} · do ${Math.round(v.maxWind)} čv (udari ${Math.round(v.maxGust)}) · Bf ${bf.n} ${bf.label}</span>
+            <span class="fc-detail-val">${wDir} · do ${windDisplay(v.maxWind)} ${windUnitLabel()} (udari ${windDisplay(v.maxGust)}) · Bf ${bf.n} ${bf.label}</span>
             <div class="fc-wind-bar"><div class="fc-wind-bar-fill" style="width:${windPct}%;background:${wc.bg === '#ffffff' ? 'var(--green)' : wc.bg}"></div></div>
             ${periodsHtml}
           </div>
@@ -370,11 +378,11 @@ function deriveWarnings() {
   if (peakGust.gust >= 25 || peakWind.wind >= 17) {
     const pk = peakGust.gust >= 25 ? peakGust : peakWind;
     warns.push({ level: "r", title: "Jak vjetar",
-      detail: `${windName(pk.dir, pk.wind)} — vjetar do ${Math.round(pk.wind)} čv, udari do ${Math.round(pk.gust)} čv`, when: pk.t });
+      detail: `${windName(pk.dir, pk.wind)} — vjetar do ${windDisplay(pk.wind)} ${windUnitLabel()}, udari do ${windDisplay(pk.gust)} ${windUnitLabel()}`, when: pk.t });
   } else if (peakGust.gust >= 18 || peakWind.wind >= 11) {
     const pk = peakGust.gust >= 18 ? peakGust : peakWind;
     warns.push({ level: "a", title: "Umjeren vjetar",
-      detail: `${windName(pk.dir, pk.wind)} — vjetar do ${Math.round(pk.wind)} čv, udari do ${Math.round(pk.gust)} čv`, when: pk.t });
+      detail: `${windName(pk.dir, pk.wind)} — vjetar do ${windDisplay(pk.wind)} ${windUnitLabel()}, udari do ${windDisplay(pk.gust)} ${windUnitLabel()}`, when: pk.t });
   }
 
   const waveVals = all.filter(x => x.wave != null);
@@ -672,6 +680,20 @@ function locateUser({ silent = false } = {}) {
   });
 }
 
+function wireWindUnit() {
+  const sel = document.getElementById("windUnitSelect");
+  if (!sel) return;
+  sel.value = state.windUnit;
+  sel.onchange = () => {
+    state.windUnit = sel.value;
+    try { localStorage.setItem("windUnit", state.windUnit); } catch (e) {}
+    renderForecastSummary();
+    renderWarnings(state.dhmz);
+    refreshWindRose();
+    if (document.getElementById("tab-meteogram").classList.contains("active")) renderMultiModelMeteogram();
+  };
+}
+
 // Izbor modela prognoze (Open-Meteo) — pamti se i osvježava meteogram
 function wireModel() {
   const sel = document.getElementById("modelSelect");
@@ -964,11 +986,11 @@ async function fetchAllModelsWeather(lat, lon) {
     const cp = m.isDefault ? '&current=wind_speed_10m,wind_gusts_10m,wind_direction_10m,temperature_2m,precipitation,cloud_cover' : '';
     const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
       `${cp}&hourly=wind_speed_10m,wind_gusts_10m,wind_direction_10m,precipitation,cloud_cover,pressure_msl,temperature_2m` +
-      `&wind_speed_unit=kn&timezone=Europe%2FZagreb&forecast_days=3&models=${m.key}`;
+      `&wind_speed_unit=kn&timezone=Europe%2FZagreb&forecast_days=7&models=${m.key}`;
     return fetch(url).then(r => r.json()).then(d => d.error ? null : d).catch(() => null);
   });
   const mUrl = `https://marine-api.open-meteo.com/v1/marine?latitude=${lat}&longitude=${lon}` +
-    `&current=wave_height,sea_surface_temperature&hourly=wave_height,sea_surface_temperature&timezone=Europe%2FZagreb&forecast_days=3`;
+    `&current=wave_height,sea_surface_temperature&hourly=wave_height,sea_surface_temperature&timezone=Europe%2FZagreb&forecast_days=7`;
   fetches.push(fetch(mUrl).then(r => r.json()).then(d => d.error ? null : d).catch(() => null));
   const results = await Promise.allSettled(fetches);
   return {
@@ -1046,12 +1068,12 @@ function buildMultiModelTable(allData, marineData, times) {
     const icon = model.isDefault ? '⚡' : '📡';
     html += `<tr class="wg-section-row${model.isDefault ? ' wg-default-model' : ''}"><td class="wg-label-cell wg-section-label" colspan="${n+1}">${icon} ${model.label} <span class="wg-section-desc">— ${model.desc}${badge}</span></td></tr>`;
 
-    html += '<tr class="wg-data-row"><td class="wg-label-cell wg-rlabel"><span class="wg-row-icon" style="background:#2a78d6"></span>Vjetar čv</td>';
-    times.forEach(t => { const v = valByTime[t.iso]; const w = v ? v.wind : null; html += cl(w, windCellColor(w), v => Math.round(v)); });
+    html += `<tr class="wg-data-row"><td class="wg-label-cell wg-rlabel"><span class="wg-row-icon" style="background:#2a78d6"></span>Vjetar ${windUnitLabel()}</td>`;
+    times.forEach(t => { const v = valByTime[t.iso]; const w = v ? v.wind : null; html += cl(w, windCellColor(w), v => windDisplay(v)); });
     html += '</tr>';
 
-    html += '<tr class="wg-data-row"><td class="wg-label-cell wg-rlabel"><span class="wg-row-icon" style="background:#9ec5f4"></span>Udari čv</td>';
-    times.forEach(t => { const v = valByTime[t.iso]; const g = v ? v.gust : null; html += cl(g, windCellColor(g), v => Math.round(v)); });
+    html += `<tr class="wg-data-row"><td class="wg-label-cell wg-rlabel"><span class="wg-row-icon" style="background:#9ec5f4"></span>Udari ${windUnitLabel()}</td>`;
+    times.forEach(t => { const v = valByTime[t.iso]; const g = v ? v.gust : null; html += cl(g, windCellColor(g), v => windDisplay(v)); });
     html += '</tr>';
 
     html += '<tr class="wg-data-row wg-dir-row"><td class="wg-label-cell wg-rlabel"><span class="wg-row-icon" style="background:#5f7f9e"></span>Smjer</td>';
@@ -1122,7 +1144,7 @@ function renderMultiModelMeteogram() {
   el.innerHTML = `
     <div class="wg-header-legends">
       <div class="wg-color-legend">
-        <span class="wg-legend-title">Vjetar (čv):</span>
+        <span class="wg-legend-title">Vjetar (${windUnitLabel()}):</span>
         <span class="wg-legend-swatch" style="background:#e1f5fe">2</span>
         <span class="wg-legend-swatch" style="background:#b2ebf2">5</span>
         <span class="wg-legend-swatch" style="background:#80cbc4">8</span>
@@ -1165,6 +1187,7 @@ async function boot() {
   wireLocBar();
   fillLocSelect();
   wireModel();
+  wireWindUnit();
   wireVodicTab();
   wireRadar();
   wireWindRose();
@@ -1449,7 +1472,7 @@ function drawWindRose(hour) {
   // wind speed
   ctx.fillStyle = col.stroke;
   ctx.font = "700 13px Inter, system-ui, sans-serif";
-  ctx.fillText(Math.round(hour.wind) + " (udari " + Math.round(hour.gust) + ") cv", cx, cy - 7);
+  ctx.fillText(windDisplay(hour.wind) + " (udari " + windDisplay(hour.gust) + ") " + windUnitLabel(), cx, cy - 7);
 
   // Beaufort description
   ctx.fillStyle = "#6b8da8";
@@ -1482,7 +1505,7 @@ function updateWindRoseInfo(hour) {
   document.getElementById("wrWindInfo").innerHTML =
     `<span class="wr-dot" style="background:${col.stroke}"></span>` +
     `<span class="wr-ik">Vjetar</span>` +
-    `<span class="wr-iv">${ARROWS[dirTo8(hour.dir)]} ${windName(hour.dir, hour.wind)} · ${Math.round(hour.wind)} čv (udari ${Math.round(hour.gust)}) · Bf ${bf.n} ${srcLabel}</span>`;
+    `<span class="wr-iv">${ARROWS[dirTo8(hour.dir)]} ${windName(hour.dir, hour.wind)} · ${windDisplay(hour.wind)} ${windUnitLabel()} (udari ${windDisplay(hour.gust)}) · Bf ${bf.n} ${srcLabel}</span>`;
 
   const ss = hour.wave != null ? seaState(hour.wave) : null;
   document.getElementById("wrWaveInfo").innerHTML =
