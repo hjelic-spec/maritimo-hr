@@ -4,6 +4,4 @@
     <string name="title_activity_main">Maritimo</string>
     <string name="package_name">hr.maritimo.app</string>
     <string name="custom_url_scheme">hr.maritimo.app</string>
-    <string name="widget_name">Maritimo More</string>
-    <string name="widget_description">Status mora, vjetar po satima, valovi i kiša</string>
 </resources>
