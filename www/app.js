@@ -1144,15 +1144,15 @@ function renderMultiModelMeteogram() {
     <div class="wg-header-legends">
       <div class="wg-color-legend">
         <span class="wg-legend-title">Vjetar (${windUnitLabel()}):</span>
-        <span class="wg-legend-swatch" style="background:#e1f5fe">2</span>
-        <span class="wg-legend-swatch" style="background:#b2ebf2">5</span>
-        <span class="wg-legend-swatch" style="background:#80cbc4">8</span>
-        <span class="wg-legend-swatch" style="background:#a5d6a7">12</span>
-        <span class="wg-legend-swatch" style="background:#fff176;color:#3a3000">16</span>
-        <span class="wg-legend-swatch" style="background:#ffb74d;color:#3a2000">20</span>
-        <span class="wg-legend-swatch" style="background:#ff8a65;color:#fff">25</span>
-        <span class="wg-legend-swatch" style="background:#ef5350;color:#fff">30</span>
-        <span class="wg-legend-swatch" style="background:#ab47bc;color:#fff">40+</span>
+        <span class="wg-legend-swatch" style="background:#e1f5fe">${windDisplay(2)}</span>
+        <span class="wg-legend-swatch" style="background:#b2ebf2">${windDisplay(5)}</span>
+        <span class="wg-legend-swatch" style="background:#80cbc4">${windDisplay(8)}</span>
+        <span class="wg-legend-swatch" style="background:#a5d6a7">${windDisplay(12)}</span>
+        <span class="wg-legend-swatch" style="background:#fff176;color:#3a3000">${windDisplay(16)}</span>
+        <span class="wg-legend-swatch" style="background:#ffb74d;color:#3a2000">${windDisplay(20)}</span>
+        <span class="wg-legend-swatch" style="background:#ff8a65;color:#fff">${windDisplay(25)}</span>
+        <span class="wg-legend-swatch" style="background:#ef5350;color:#fff">${windDisplay(30)}</span>
+        <span class="wg-legend-swatch" style="background:#ab47bc;color:#fff">${windDisplay(40)}+</span>
       </div>
       <div class="wg-color-legend">
         <span class="wg-legend-title">Valovi (m):</span>
