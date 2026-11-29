@@ -286,7 +286,7 @@ function renderForecastSummary() {
 
     const periods = fcPeriodSummary(d.hours);
     const periodsHtml = periods.length > 1 ? `<div class="fc-periods-bar">${periods.map(p =>
-      `<div class="fc-period-seg" style="flex:${p.spanHours}"><div class="fc-period-seg-bar" style="background:${p.wc.bg}"></div><div class="fc-period-seg-info"><span class="fc-period-name">${p.name}</span><span class="fc-period-wind" style="color:${p.wc.fg};background:${p.wc.bg}">${ARROWS[p.dirLabel]} ${windDisplay(p.maxW)}</span></div></div>`
+      `<div class="fc-period-seg" style="flex:${p.spanHours}"><div class="fc-period-seg-bar" style="background:${p.wc.bg}"></div><div class="fc-period-seg-info"><span class="fc-period-name">${p.name}</span><span class="fc-period-wind" style="color:${p.wc.fg};background:${p.wc.bg}">${ARROWS[p.dirLabel]} ${windDisplay(p.maxW)} ${windUnitLabel()}</span></div></div>`
     ).join("")}</div>` : "";
 
     const headerBg = v.level === "r" ? "rgba(224,85,85,0.08)" : v.level === "a" ? "rgba(232,168,48,0.08)" : "rgba(52,199,112,0.06)";
@@ -302,7 +302,7 @@ function renderForecastSummary() {
           <div class="fc-detail-icon wind">${FC_ICONS.wind}</div>
           <div class="fc-detail-body">
             <span class="fc-detail-lbl">Vjetar</span>
-            <span class="fc-detail-val">${wDir} · do ${windDisplay(v.maxWind)} ${windUnitLabel()} (udari ${windDisplay(v.maxGust)}) · Bf ${bf.n} ${bf.label}</span>
+            <span class="fc-detail-val">${wDir} · do ${windDisplay(v.maxWind)} ${windUnitLabel()} (udari ${windDisplay(v.maxGust)} ${windUnitLabel()}) · Bf ${bf.n} ${bf.label}</span>
             <div class="fc-wind-bar"><div class="fc-wind-bar-fill" style="width:${windPct}%;background:${wc.bg === '#ffffff' ? 'var(--green)' : wc.bg}"></div></div>
             ${periodsHtml}
           </div>
