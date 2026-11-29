@@ -196,7 +196,7 @@ const FC_ICONS = {
   pres: `<svg viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8" cy="8" r="6"/><path d="M8,4 V8 L11,10"/></svg>`
 };
 
-function fcWindTimeline(hours) {
+function fcWindTimeline(hours, periods) {
   const cells = hours.map(h => {
     const c = windCellColor(Math.round(h.wind));
     return `<div class="fc-tl-cell" style="background:${c.bg}" title="${String(h.hour).padStart(2,'0')}h: ${windDisplay(h.wind)} ${windUnitLabel()}"></div>`;
@@ -207,7 +207,11 @@ function fcWindTimeline(hours) {
     const pct = (i / (hours.length - 1)) * 100;
     labels.push(`<span class="fc-tl-lbl" style="left:${pct}%">${String(hours[i].hour).padStart(2,'0')}</span>`);
   }
-  return `<div class="fc-timeline"><div class="fc-tl-bar">${cells.join("")}</div><div class="fc-tl-labels">${labels.join("")}</div></div>`;
+  const periodsRow = periods && periods.length > 1
+    ? `<div class="fc-periods-bar">${periods.map(p =>
+        `<div class="fc-period-seg" style="flex:${p.spanHours}"><span class="fc-period-name">${p.name}</span><span class="fc-period-wind" style="color:${p.wc.fg};background:${p.wc.bg}">${ARROWS[p.dirLabel]} ${windDisplay(p.maxW)}</span></div>`
+      ).join("")}</div>` : "";
+  return `<div class="fc-timeline">${periodsRow}<div class="fc-tl-bar">${cells.join("")}</div><div class="fc-tl-labels">${labels.join("")}</div></div>`;
 }
 
 function fcPeriodSummary(hours) {
@@ -285,9 +289,6 @@ function renderForecastSummary() {
     }
 
     const periods = fcPeriodSummary(d.hours);
-    const periodsHtml = periods.length > 1 ? `<div class="fc-periods-bar">${periods.map(p =>
-      `<div class="fc-period-seg" style="flex:${p.spanHours}"><div class="fc-period-seg-bar" style="background:${p.wc.bg}"></div><div class="fc-period-seg-info"><span class="fc-period-name">${p.name}</span><span class="fc-period-wind" style="color:${p.wc.fg};background:${p.wc.bg}">${ARROWS[p.dirLabel]} ${windDisplay(p.maxW)} ${windUnitLabel()}</span></div></div>`
-    ).join("")}</div>` : "";
 
     const headerBg = v.level === "r" ? "rgba(224,85,85,0.08)" : v.level === "a" ? "rgba(232,168,48,0.08)" : "rgba(52,199,112,0.06)";
     const headerBorder = v.level === "r" ? "rgba(224,85,85,0.2)" : v.level === "a" ? "rgba(232,168,48,0.2)" : "rgba(52,199,112,0.15)";
@@ -304,10 +305,9 @@ function renderForecastSummary() {
             <span class="fc-detail-lbl">Vjetar</span>
             <span class="fc-detail-val">${wDir} · do ${windDisplay(v.maxWind)} ${windUnitLabel()} (udari ${windDisplay(v.maxGust)} ${windUnitLabel()}) · Bf ${bf.n} ${bf.label}</span>
             <div class="fc-wind-bar"><div class="fc-wind-bar-fill" style="width:${windPct}%;background:${wc.bg === '#ffffff' ? 'var(--green)' : wc.bg}"></div></div>
-            ${periodsHtml}
           </div>
         </div>
-        ${fcWindTimeline(d.hours)}
+        ${fcWindTimeline(d.hours, periods)}
         <div class="fc-detail">
           <div class="fc-detail-icon wave">${FC_ICONS.wave}</div>
           <div class="fc-detail-body">
