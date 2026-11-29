@@ -570,12 +570,13 @@ body {
 
 /* ═══════ Windguru Multi-Model Meteogram ═══════ */
 .wg-container {
-  overflow-x: auto;
+  overflow: auto;
   -webkit-overflow-scrolling: touch;
   border-radius: var(--radius-sm);
   border: 1px solid var(--card-border);
   background: var(--card-solid);
   box-shadow: var(--glass-shadow);
+  max-height: calc(100vh - 120px);
 }
 .wg-table {
   border-collapse: collapse;
@@ -606,11 +607,16 @@ body {
   box-shadow: 2px 0 6px rgba(0,0,0,0.05);
 }
 .wg-corner {
-  z-index: 3;
+  z-index: 5;
   background: var(--card-solid);
 }
+.wg-table thead {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+}
 .wg-day-row th {
-  background: rgba(26,58,92,0.07);
+  background: var(--card-solid, #fff);
   font-weight: 700;
   font-size: 11px;
   color: var(--ink);
@@ -625,8 +631,8 @@ body {
   font-size: 9px;
   font-weight: 600;
   color: var(--muted);
-  background: rgba(240,244,248,0.9);
-  border-bottom: 1px solid var(--line);
+  background: var(--card-solid, #fff);
+  border-bottom: 2px solid var(--line);
 }
 .wg-time-cell {
   min-width: 26px;
